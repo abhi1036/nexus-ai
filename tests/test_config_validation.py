@@ -1,0 +1,162 @@
+import pytest
+
+from backend.core.config_validation import (
+    validate_runtime_configuration,
+)
+from fastapi.testclient import TestClient
+
+def valid_config(**overrides):
+    config = {
+        "APP_ENV": "development",
+        "DATABASE_URL": (
+            "postgresql+psycopg://app:password@localhost:5432/nexus"
+        ),
+        "NVIDIA_API_KEY": "nvapi-test-key",
+        "JWT_SECRET_KEY": "a-secure-test-secret-that-is-at-least-32-bytes",
+        "JWT_ALGORITHM": "HS256",
+        "JWT_ACCESS_TOKEN_EXPIRE_MINUTES": "30",
+        "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1",
+        "FRONTEND_URL": "http://localhost:5173",
+        "CORS_ORIGINS": "http://localhost:5173",
+        "SMTP_PORT": "587",
+        "APP_HOST": "127.0.0.1",
+        "APP_PORT": "8000",
+        "APP_WORKERS": "1",
+        "LOG_LEVEL": "INFO",
+    }
+
+    config.update(overrides)
+    return config
+
+
+def test_valid_development_configuration():
+    result = validate_runtime_configuration(valid_config())
+
+    assert result.environment == "development"
+    assert result.host == "127.0.0.1"
+    assert result.port == 8000
+    assert result.workers == 1
+    assert result.log_level == "INFO"
+
+
+def test_valid_production_configuration():
+    result = validate_runtime_configuration(
+        valid_config(
+            APP_ENV="production",
+            FRONTEND_URL="https://app.example.com",
+            CORS_ORIGINS="https://app.example.com",
+            SMTP_USERNAME="mailer@example.com",
+            SMTP_PASSWORD="secure-mail-password",
+            SMTP_FROM_EMAIL="mailer@example.com",
+        )
+    )
+
+    assert result.environment == "production"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"APP_ENV": "staging"},
+        {"NVIDIA_API_KEY": "replace_with_your_key"},
+        {"JWT_SECRET_KEY": "short"},
+        {"JWT_SECRET_KEY": "replace_with_a_random_secret_at_least_32_bytes"},
+        {"JWT_ALGORITHM": "none"},
+        {"DATABASE_URL": "sqlite:///test.db"},
+        {"APP_PORT": "not-a-number"},
+        {"APP_PORT": "70000"},
+        {"APP_WORKERS": "0"},
+        {"LOG_LEVEL": "INVALID"},
+        {"NVIDIA_BASE_URL": "ftp://provider.example.com"},
+        {"FRONTEND_URL": "not-a-url"},
+        {"SMTP_PORT": "465"},
+    ],
+)
+def test_invalid_configuration_is_rejected(overrides):
+    with pytest.raises(ValueError):
+        validate_runtime_configuration(valid_config(**overrides))
+
+
+def test_production_requires_https_frontend():
+    config = valid_config(
+        APP_ENV="production",
+        SMTP_USERNAME="mailer@example.com",
+        SMTP_PASSWORD="secure-mail-password",
+        SMTP_FROM_EMAIL="mailer@example.com",
+    )
+
+    with pytest.raises(ValueError, match="HTTPS"):
+        validate_runtime_configuration(config)
+
+
+def test_production_rejects_http_cors_origins():
+    config = valid_config(
+        APP_ENV="production",
+        FRONTEND_URL="https://app.example.com",
+        CORS_ORIGINS="http://app.example.com",
+        SMTP_USERNAME="mailer@example.com",
+        SMTP_PASSWORD="secure-mail-password",
+        SMTP_FROM_EMAIL="mailer@example.com",
+    )
+
+    with pytest.raises(ValueError, match="CORS"):
+        validate_runtime_configuration(config)
+
+
+def test_production_requires_smtp_credentials():
+    config = valid_config(
+        APP_ENV="production",
+        FRONTEND_URL="https://app.example.com",
+        CORS_ORIGINS="https://app.example.com",
+    )
+
+    with pytest.raises(ValueError, match="SMTP_USERNAME"):
+        validate_runtime_configuration(config)
+
+
+def test_invalid_database_url_is_rejected():
+    config = valid_config(
+        DATABASE_URL="not-a-valid-database-url",
+    )
+
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        validate_runtime_configuration(config)
+
+def test_invalid_runtime_configuration_prevents_app_startup(
+    monkeypatch,
+):
+    from backend.main import app
+
+    monkeypatch.setenv("APP_ENV", "development")
+
+    monkeypatch.setenv(
+        "NVIDIA_API_KEY",
+        "replace_with_your_nvidia_api_key",
+    )
+
+    with pytest.raises(ValueError, match="NVIDIA_API_KEY"):
+        with TestClient(app):
+            pass
+
+    with pytest.raises(ValueError, match="NVIDIA_API_KEY"):
+        with TestClient(app):
+            pass
+
+def test_app_environment_is_required():
+    config = valid_config()
+    config.pop("APP_ENV")
+
+    with pytest.raises(ValueError, match="APP_ENV"):
+        validate_runtime_configuration(config)
+
+
+def test_database_url_rejects_example_placeholders():
+    config = valid_config(
+        DATABASE_URL=(
+            "postgresql+psycopg://DB_USER:DB_PASSWORD"
+            "@DB_HOST:5432/DB_NAME"
+        )
+    )
+
+    with pytest.raises(ValueError, match="placeholder"):
+        validate_runtime_configuration(config)

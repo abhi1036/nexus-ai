@@ -1,10 +1,12 @@
-
 import logging
 import os
 
 import uvicorn
 from dotenv import load_dotenv
 
+from backend.core.config_validation import (
+    validate_runtime_configuration,
+)
 from backend.core.logging_config import configure_logging
 from backend.database.provision import ENV_FILE, provision_database
 
@@ -18,6 +20,14 @@ def main() -> None:
 
     configure_logging()
 
+    # Validate settings before provisioning or starting the API.
+    runtime_config = validate_runtime_configuration()
+
+    logger.info(
+        "Runtime configuration validated for environment: %s",
+        runtime_config.environment,
+    )
+
     logger.info("Starting Nexus AI database provisioning...")
 
     provision_database()
@@ -25,28 +35,18 @@ def main() -> None:
     # API workers do not need administrative DB credentials.
     os.environ.pop("DB_ADMIN_URL", None)
 
-    host = os.getenv("APP_HOST", "127.0.0.1")
-    port = int(os.getenv("APP_PORT", "8000"))
-    workers = int(os.getenv("APP_WORKERS", "1"))
-
-    if not 1 <= port <= 65535:
-        raise ValueError("APP_PORT must be between 1 and 65535.")
-
-    if workers < 1:
-        raise ValueError("APP_WORKERS must be at least 1.")
-
     logger.info(
         "Starting Nexus AI API on %s:%s with %s worker(s).",
-        host,
-        port,
-        workers,
+        runtime_config.host,
+        runtime_config.port,
+        runtime_config.workers,
     )
 
     uvicorn.run(
         "backend.main:app",
-        host=host,
-        port=port,
-        workers=workers,
+        host=runtime_config.host,
+        port=runtime_config.port,
+        workers=runtime_config.workers,
         reload=False,
     )
 

@@ -15,8 +15,11 @@ from backend.api.models import router as models_router
 from backend.api.chat import router as chat_router
 from backend.api.sessions import router as sessions_router
 from backend.api.auth import router as auth_router
-from backend.core.logging_config import configure_logging
+from backend.core.config_validation import (
+    validate_runtime_configuration,
+)
 from backend.core.cors import get_cors_origins
+from backend.core.logging_config import configure_logging
 from backend.database.connection import engine
 from backend.users.client_ip import get_trusted_proxy_ips
 from backend.workers.cleanup import cleanup_worker
@@ -33,8 +36,15 @@ ALEMBIC_CONFIG = Config(str(PROJECT_ROOT / "alembic.ini"))
 async def lifespan(app: FastAPI):
     """Manage application startup and background worker shutdown."""
 
-    # Validate proxy configuration before accepting API requests.
-    # Invalid TRUSTED_PROXY_IPS will prevent application startup.
+    # Validate application configuration before starting services.
+    runtime_config = validate_runtime_configuration()
+
+    logger.info(
+        "Runtime configuration validated for environment: %s",
+        runtime_config.environment,
+    )
+
+    # Validate trusted proxy configuration.
     trusted_proxy_ips = get_trusted_proxy_ips()
 
     logger.info(
