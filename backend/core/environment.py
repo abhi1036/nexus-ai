@@ -4,15 +4,17 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 
-ADMIN_ONLY_ENV_VARS = {"DB_ADMIN_URL"}
+ADMIN_ONLY_ENV_VARS = {
+    "DB_ADMIN_URL",
+    "DB_MIGRATION_URL",
+}
 
 
 def load_app_environment(env_file: Path) -> None:
     """
     Load application environment variables from .env.
 
-    Provisioning-only credentials must never enter the API runtime.
-    Existing operating-system environment variables take precedence.
+    Provisioning and migration credentials must never enter the API runtime.
     """
 
     # Remove provisioning credentials, even if inherited from the shell.

@@ -4,7 +4,10 @@ from logging.config import fileConfig
 from alembic import context
 
 from backend.database.base import Base
-from backend.database.connection import engine
+from backend.database.migration_connection import (
+    create_migration_engine,
+    get_migration_database_url,
+)
 
 # Import all models so SQLAlchemy registers their tables.
 from backend.sessions.models import Conversation, Message
@@ -15,7 +18,6 @@ from backend.users.ip_rate_limit_models import IPRateLimitAttempt
 from backend.users.login_rate_limit_models import LoginRateLimitAttempt
 from backend.users.token_revocation_models import RevokedToken
 from backend.users.chat_rate_limit_models import ChatRateLimitAttempt
-
 
 
 config = context.config
@@ -29,14 +31,16 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     """Run migrations without creating a database connection."""
 
-    url = engine.url.render_as_string(hide_password=True)
+    url = get_migration_database_url().render_as_string(
+        hide_password=True
+    )
 
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        compare_type=True
+        compare_type=True,
     )
 
     with context.begin_transaction():
@@ -44,17 +48,23 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations using the existing SQLAlchemy engine."""
+    """Run migrations using the dedicated migration engine."""
 
-    with engine.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            compare_type=True
-        )
+    migration_engine = create_migration_engine()
 
-        with context.begin_transaction():
-            context.run_migrations()
+    try:
+        with migration_engine.connect() as connection:
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                compare_type=True,
+            )
+
+            with context.begin_transaction():
+                context.run_migrations()
+
+    finally:
+        migration_engine.dispose()
 
 
 if context.is_offline_mode():

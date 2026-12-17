@@ -44,3 +44,5 @@ test_images/
 Thumbs.db
 
 tests/manual/
+
+backups/
