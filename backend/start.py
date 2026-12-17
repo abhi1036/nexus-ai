@@ -21,7 +21,9 @@ def main() -> None:
     configure_logging()
 
     # Validate settings before provisioning or starting the API.
-    runtime_config = validate_runtime_configuration()
+    runtime_config = validate_runtime_configuration(
+        require_provisioning_credentials=True,
+    )
 
     logger.info(
         "Runtime configuration validated for environment: %s",
@@ -34,6 +36,7 @@ def main() -> None:
 
     # API workers do not need administrative DB credentials.
     os.environ.pop("DB_ADMIN_URL", None)
+    os.environ.pop("DB_MIGRATION_URL", None)
 
     logger.info(
         "Starting Nexus AI API on %s:%s with %s worker(s).",

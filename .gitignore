@@ -46,3 +46,5 @@ Thumbs.db
 tests/manual/
 
 backups/
+
+docker.env
