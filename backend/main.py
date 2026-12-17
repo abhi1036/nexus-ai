@@ -19,6 +19,7 @@ from backend.api.auth import router as auth_router
 from backend.core.logging_config import configure_logging
 from backend.database.connection import engine
 from backend.workers.cleanup import cleanup_worker
+from backend.core.cors import get_cors_origins
 
 
 configure_logging()
@@ -72,10 +73,23 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=get_cors_origins(),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=[
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS",
+    ],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+    ],
+    expose_headers=["Retry-After"],
+    max_age=600,
 )
 
 app.include_router(models_router, prefix="/api")
