@@ -1,3 +1,4 @@
+
 import os
 
 from dataclasses import dataclass
@@ -124,11 +125,16 @@ def _validate_web_url(
 
 def validate_runtime_configuration(
     environ: Mapping[str, str] | None = None,
+    *,
+    require_provisioning_credentials: bool = False,
 ) -> RuntimeConfiguration:
     """
     Validate application configuration without exposing secrets.
 
     Existing environment variables are read but never modified.
+
+    Provisioning credentials are required separately when production
+    startup is validating the database provisioning configuration.
     """
 
     env = os.environ if environ is None else environ
@@ -292,6 +298,73 @@ def validate_runtime_configuration(
         raise ValueError(
             "LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL."
         )
+
+    # Production provisioning must use three distinct database accounts.
+    # API runtime validation intentionally skips this because provisioning
+    # credentials are removed before API workers start.
+    if production and require_provisioning_credentials:
+        migration_url = _get_required(env, "DB_MIGRATION_URL")
+        admin_url = _get_required(env, "DB_ADMIN_URL")
+
+        _reject_placeholder("DB_MIGRATION_URL", migration_url)
+        _reject_placeholder("DB_ADMIN_URL", admin_url)
+
+        try:
+            parsed_migration_url = make_url(migration_url)
+            parsed_admin_url = make_url(admin_url)
+        except Exception as exc:
+            raise ValueError(
+                "A provisioning database URL is invalid."
+            ) from exc
+
+        for name, parsed_url in (
+            ("DB_MIGRATION_URL", parsed_migration_url),
+            ("DB_ADMIN_URL", parsed_admin_url),
+        ):
+            if (
+                parsed_url.drivername != "postgresql+psycopg"
+                or not parsed_url.database
+                or not parsed_url.username
+            ):
+                raise ValueError(
+                    f"{name} must use postgresql+psycopg "
+                    "and specify a username and database."
+                )
+
+        if (
+            parsed_migration_url.database
+            != parsed_database_url.database
+        ):
+            raise ValueError(
+                "DB_MIGRATION_URL must target the same database "
+                "as DATABASE_URL."
+            )
+
+        # Validate that all three database accounts are present.
+        database_username = parsed_database_url.username
+        migration_username = parsed_migration_url.username
+        admin_username = parsed_admin_url.username
+
+        if (
+            not database_username
+            or not migration_username
+            or not admin_username
+        ):
+            raise ValueError(
+                "All three database URLs must specify a username."
+            )
+
+        usernames = {
+            database_username.casefold(),
+            migration_username.casefold(),
+            admin_username.casefold(),
+        }
+
+        if len(usernames) != 3:
+            raise ValueError(
+                "DATABASE_URL, DB_MIGRATION_URL, and DB_ADMIN_URL "
+                "must use three distinct database accounts in production."
+            )
 
     return RuntimeConfiguration(
         environment=environment,

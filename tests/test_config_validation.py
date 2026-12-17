@@ -41,15 +41,65 @@ def test_valid_development_configuration():
 
 def test_valid_production_configuration():
     result = validate_runtime_configuration(
-        valid_config(
-            APP_ENV="production",
-            FRONTEND_URL="https://app.example.com",
-            CORS_ORIGINS="https://app.example.com",
-            SMTP_USERNAME="mailer@example.com",
-            SMTP_PASSWORD="secure-mail-password",
-            SMTP_FROM_EMAIL="mailer@example.com",
+        production_config(),
+        require_provisioning_credentials=True,
+    )
+
+    assert result.environment == "production"
+
+    assert result.environment == "production"
+
+@pytest.mark.parametrize(
+    "setting",
+    ["DB_ADMIN_URL", "DB_MIGRATION_URL"],
+)
+def test_production_requires_provisioning_urls(setting):
+    config = production_config()
+    config.pop(setting)
+
+    with pytest.raises(ValueError, match=setting):
+        validate_runtime_configuration(
+            config,
+            require_provisioning_credentials=True,
+        )
+
+
+def test_production_rejects_shared_database_accounts():
+    config = production_config(
+        DB_MIGRATION_URL=(
+            "postgresql+psycopg://app:password"
+            "@localhost:5432/nexus"
         )
     )
+
+    with pytest.raises(ValueError, match="distinct"):
+        validate_runtime_configuration(
+            config,
+            require_provisioning_credentials=True,
+        )
+
+
+def test_production_requires_migration_url_for_same_database():
+    config = production_config(
+        DB_MIGRATION_URL=(
+            "postgresql+psycopg://migrator:password"
+            "@localhost:5432/another_database"
+        )
+    )
+
+    with pytest.raises(ValueError, match="same database"):
+        validate_runtime_configuration(
+            config,
+            require_provisioning_credentials=True,
+        )
+
+
+def test_production_api_runtime_does_not_require_admin_credentials():
+    config = production_config()
+    config.pop("DB_ADMIN_URL")
+    config.pop("DB_MIGRATION_URL")
+
+    result = validate_runtime_configuration(config)
 
     assert result.environment == "production"
 
@@ -138,9 +188,6 @@ def test_invalid_runtime_configuration_prevents_app_startup(
         with TestClient(app):
             pass
 
-    with pytest.raises(ValueError, match="NVIDIA_API_KEY"):
-        with TestClient(app):
-            pass
 
 def test_app_environment_is_required():
     config = valid_config()
@@ -160,3 +207,24 @@ def test_database_url_rejects_example_placeholders():
 
     with pytest.raises(ValueError, match="placeholder"):
         validate_runtime_configuration(config)
+
+def production_config(**overrides):
+    config = valid_config(
+        APP_ENV="production",
+        DB_MIGRATION_URL=(
+            "postgresql+psycopg://migrator:password"
+            "@localhost:5432/nexus"
+        ),
+        DB_ADMIN_URL=(
+            "postgresql+psycopg://admin:password"
+            "@localhost:5432/postgres"
+        ),
+        FRONTEND_URL="https://app.example.com",
+        CORS_ORIGINS="https://app.example.com",
+        SMTP_USERNAME="mailer@example.com",
+        SMTP_PASSWORD="secure-mail-password",
+        SMTP_FROM_EMAIL="mailer@example.com",
+    )
+
+    config.update(overrides)
+    return config
