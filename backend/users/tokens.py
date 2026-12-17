@@ -7,11 +7,11 @@ from pathlib import Path
 from uuid import UUID
 
 import jwt
-from dotenv import load_dotenv
+from backend.core.environment import load_app_environment
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(PROJECT_ROOT / ".env", override=False)
+load_app_environment(PROJECT_ROOT / ".env")
 
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")

@@ -3,14 +3,14 @@ import os
 import time
 from typing import Iterator
 
-from dotenv import load_dotenv
+from pathlib import Path
+
+from backend.core.environment import load_app_environment
 from openai import OpenAI
 
 logger = logging.getLogger(__name__)
-PROJECT_ROOT = os.path.dirname(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-)
-load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=False)
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_app_environment(PROJECT_ROOT / ".env")
 
 api_key = os.getenv("NVIDIA_API_KEY")
 if not api_key:

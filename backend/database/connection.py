@@ -3,7 +3,7 @@ import logging
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
+from backend.core.environment import load_app_environment
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
@@ -14,8 +14,7 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = PROJECT_ROOT / ".env"
 
-# Environment variables take precedence over .env.
-load_dotenv(dotenv_path=ENV_FILE, override=False)
+load_app_environment(ENV_FILE)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 

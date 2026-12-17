@@ -8,14 +8,13 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 from urllib.parse import urlencode
 
-from dotenv import load_dotenv
+from backend.core.environment import load_app_environment
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = PROJECT_ROOT / ".env"
 
-# Preserve environment variables supplied by the operating system.
-load_dotenv(ENV_FILE, override=False)
+load_app_environment(ENV_FILE)
 
 
 def send_verification_email(
