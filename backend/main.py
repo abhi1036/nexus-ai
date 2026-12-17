@@ -1,5 +1,4 @@
-﻿
-import asyncio
+﻿import asyncio
 import logging
 import threading
 from contextlib import asynccontextmanager
@@ -17,9 +16,10 @@ from backend.api.chat import router as chat_router
 from backend.api.sessions import router as sessions_router
 from backend.api.auth import router as auth_router
 from backend.core.logging_config import configure_logging
-from backend.database.connection import engine
-from backend.workers.cleanup import cleanup_worker
 from backend.core.cors import get_cors_origins
+from backend.database.connection import engine
+from backend.users.client_ip import get_trusted_proxy_ips
+from backend.workers.cleanup import cleanup_worker
 
 
 configure_logging()
@@ -32,6 +32,15 @@ ALEMBIC_CONFIG = Config(str(PROJECT_ROOT / "alembic.ini"))
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application startup and background worker shutdown."""
+
+    # Validate proxy configuration before accepting API requests.
+    # Invalid TRUSTED_PROXY_IPS will prevent application startup.
+    trusted_proxy_ips = get_trusted_proxy_ips()
+
+    logger.info(
+        "Trusted proxy configuration validated. Configured proxies: %s",
+        len(trusted_proxy_ips),
+    )
 
     stop_event = threading.Event()
     cleanup_task = None
@@ -71,6 +80,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),
@@ -91,6 +101,7 @@ app.add_middleware(
     expose_headers=["Retry-After"],
     max_age=600,
 )
+
 
 app.include_router(models_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")

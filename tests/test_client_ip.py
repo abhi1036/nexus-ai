@@ -106,3 +106,14 @@ def test_invalid_trusted_proxy_configuration_is_rejected(
 
     with pytest.raises(RuntimeError, match="Invalid IP"):
         client.get("/client-ip")
+
+def test_invalid_trusted_proxy_configuration_fails_app_startup(
+    monkeypatch,
+):
+    from backend.main import app as main_app
+
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", "not-an-ip")
+
+    with pytest.raises(RuntimeError, match="Invalid IP"):
+        with TestClient(main_app):
+            pass
