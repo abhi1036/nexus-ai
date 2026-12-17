@@ -1,0 +1,46 @@
+﻿# Environment and secrets
+.env
+.env.*
+!.env.example
+secrets/
+
+# Python environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Test and coverage artifacts
+.coverage
+.coverage.*
+htmlcov/
+
+# Uploaded and test data
+uploads/
+test_images/
+
+# Backups and generated archives
+*.backup
+*.bak
+*.zip
+
+# Database files
+*.db
+*.sqlite3
+
+# Logs
+*.log
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+tests/manual/
