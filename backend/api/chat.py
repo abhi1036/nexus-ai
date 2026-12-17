@@ -16,6 +16,10 @@ from backend.router.executor import execute_with_fallback
 from backend.users.dependencies import get_current_user
 from backend.users.models import User
 
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.users.chat_rate_limit_service import check_chat_rate_limit
+
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Chat"])
 
@@ -96,6 +100,36 @@ def chat(
     )
     if user_message is None:
         raise HTTPException(status_code=400, detail="At least one user message is required.")
+        # Enforce per-user chat quotas before routing or calling a model.
+    try:
+        allowed, retry_after = check_chat_rate_limit(
+            db,
+            current_user.id,
+        )
+
+        # Persist accepted attempts even if model generation later fails.
+        if allowed:
+            db.commit()
+        else:
+            db.rollback()
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.exception(
+            "Chat rate-limit check failed. User=%s",
+            current_user.id,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Chat service is temporarily unavailable. Please try again.",
+        ) from exc
+
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Chat request limit exceeded. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
     system_messages = [
         message for message in request.messages

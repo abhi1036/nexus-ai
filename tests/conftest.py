@@ -21,6 +21,7 @@ from backend.users.verification_models import EmailVerificationToken
 from backend.users.ip_rate_limit_models import IPRateLimitAttempt
 from backend.users.login_rate_limit_models import LoginRateLimitAttempt
 from backend.users.token_revocation_models import RevokedToken
+from backend.users.chat_rate_limit_models import ChatRateLimitAttempt
 
 TEST_DATABASE_NAME = "nexus_ai_test"
 
