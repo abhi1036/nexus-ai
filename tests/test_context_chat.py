@@ -1,4 +1,6 @@
 import json
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 from sqlalchemy import select
 
@@ -26,7 +28,7 @@ def test_chat_summarizes_old_history_and_records_all_model_usage(
     db_session.add_all(
         [
             Message(
-                conversation_id=conversation_id,
+                conversation_id=UUID(conversation_id),
                 role="user" if index % 2 == 0 else "assistant",
                 content=f"Historical turn {index}: " + ("details " * 250),
             )
@@ -133,9 +135,9 @@ def test_chat_rejects_prompt_when_rolling_user_token_budget_is_exhausted(
     monkeypatch.setenv("USER_DAILY_TOKEN_LIMIT", "100")
 
     reservation = UsageReservation(
-        user_id=user["id"],
+        user_id=UUID(user["id"]),
         reserved_tokens=100,
-        expires_at=chat_api.datetime.now(chat_api.timezone.utc) + chat_api.timedelta(hours=1),
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
     )
     db_session.add(reservation)
     db_session.commit()
