@@ -118,3 +118,21 @@ def test_output_budget_is_clamped_to_model_limit():
     )
 
     assert plan.max_output_tokens == 2048
+
+
+def test_context_summary_redacts_common_credentials_before_sending_to_model():
+    from backend.sessions.context_summary import _message_to_text, redact_sensitive_text
+
+    transcript = (
+        "API_KEY=nvapi-verysecretvalue password:supersecret "
+        "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.signature "
+        "AKIAABCDEFGHIJKLMNOP"
+    )
+    redacted = redact_sensitive_text(transcript)
+
+    assert "verysecretvalue" not in redacted
+    assert "supersecret" not in redacted
+    assert "payload.signature" not in redacted
+    assert "AKIAABCDEFGHIJKLMNOP" not in redacted
+
+    assert _message_to_text({"role": "user", "content": transcript}) == redacted
