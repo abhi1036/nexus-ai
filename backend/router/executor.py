@@ -5,12 +5,12 @@ from backend.providers.nvidia import generate_response
 from backend.router.classifier import get_required_modalities
 from backend.router.fallback import get_fallback_models
 from backend.router.model_cooldown import (
-    MODEL_NOT_FOUND_COOLDOWN_SECONDS,
     clear_model_cooldown,
+    get_cooldown_seconds,
+    get_error_reason,
     get_error_status_code,
     get_model_cooldown,
     mark_model_unavailable,
-    should_cooldown_model,
 )
 
 logger = logging.getLogger(__name__)
@@ -19,19 +19,39 @@ logger = logging.getLogger(__name__)
 def _fallback_event(model, fallback_model, status_code=None, cooldown=None):
     if cooldown is not None:
         unavailable_status, remaining_seconds = cooldown
+        if unavailable_status == 404:
+            detail = "its NVIDIA endpoint recently returned HTTP 404"
+        elif unavailable_status == 408:
+            detail = "its request recently timed out"
+        elif unavailable_status == 429:
+            detail = "it was recently rate limited"
+        elif unavailable_status >= 500:
+            detail = "its provider recently returned a server error"
+        else:
+            detail = "a recent provider request failed"
         message = (
-            f"{model.name} was skipped during its HTTP 404 cooldown because NVIDIA returned HTTP "
-            f"{unavailable_status} recently. Retrying it in about "
-            f"{remaining_seconds} seconds. Switching to {fallback_model.name}."
+            f"{model.name} is not available right now ({detail}; "
+            f"cooldown has {remaining_seconds}s remaining). "
+            f"Switching to {fallback_model.name}."
         )
     elif status_code == 404:
         message = (
-            f"NVIDIA returned HTTP 404 for the {model.name} model endpoint. "
-            f"Switching to {fallback_model.name}."
+            f"{model.name} is not available right now "
+            f"(NVIDIA returned HTTP 404). Switching to {fallback_model.name}."
+        )
+    elif status_code == 408:
+        message = (
+            f"{model.name} is not available right now "
+            f"(the request timed out). Switching to {fallback_model.name}."
+        )
+    elif status_code == 429:
+        message = (
+            f"{model.name} is not available right now "
+            f"(the provider is rate limiting it). Switching to {fallback_model.name}."
         )
     else:
         message = (
-            f"{model.name} is temporarily unavailable. "
+            f"{model.name} is not available right now. "
             f"Switching to {fallback_model.name}."
         )
 
@@ -58,7 +78,8 @@ def execute_with_fallback(
     )
     candidates = [primary_model, *fallback_models]
 
-    # Filter models already known to return 404 before making provider calls.
+    # Skip endpoints recently known to be unavailable so one slow provider
+    # cannot repeatedly delay the user's next chat message.
     cooldowns = {
         model.id: get_model_cooldown(model.id)
         for model in candidates
@@ -77,21 +98,27 @@ def execute_with_fallback(
     )
 
     if not available_candidates:
+        remaining_seconds = min(
+            cooldown[1]
+            for cooldown in cooldowns.values()
+            if cooldown is not None
+        )
         yield {
             "type": "error",
             "model_id": primary_model.id,
             "message": (
-                "All compatible model endpoints are currently cooling down "
-                "after NVIDIA returned HTTP 404. Please retry shortly."
+                f"{primary_model.name} is not available right now, and all "
+                "compatible fallback models are also temporarily unavailable. "
+                f"Please retry in about {remaining_seconds} seconds."
             ),
-            "error": "No available model endpoint.",
+            "error": "No compatible model endpoint is currently available.",
         }
         return
 
     primary_cooldown = cooldowns[primary_model.id]
     if primary_cooldown is not None:
         logger.warning(
-            "Skipping primary model %s during provider 404 cooldown (%ss remaining)",
+            "Skipping primary model %s during cooldown (%ss remaining)",
             primary_model.id,
             primary_cooldown[1],
         )
@@ -129,23 +156,37 @@ def execute_with_fallback(
         except Exception as error:
             logger.exception("Model execution failed: %s", model.id)
 
+            status_code = get_error_status_code(error)
+            cooldown_seconds = get_cooldown_seconds(error)
+            if cooldown_seconds is not None:
+                mark_model_unavailable(
+                    model.id,
+                    status_code or 503,
+                    cooldown_seconds=cooldown_seconds,
+                )
+                logger.warning(
+                    "Model %s entered a %ss cooldown after %s",
+                    model.id,
+                    cooldown_seconds,
+                    get_error_reason(error),
+                )
+
+            # Once content has reached the client, silently switching models
+            # would mix two answers. Still cool down the failed endpoint so
+            # the next user request can route around it.
             if content_started:
                 yield {
                     "type": "error",
                     "model_id": model.id,
-                    "message": "Generation failed after streaming began.",
-                    "error": "The model provider encountered an error.",
+                    "status_code": status_code,
+                    "message": (
+                        f"{model.name} is not available right now. "
+                        "Its response stream stopped unexpectedly. Please retry "
+                        "and Nexus AI will try another model."
+                    ),
+                    "error": "The model provider interrupted the response stream.",
                 }
                 return
-
-            status_code = get_error_status_code(error)
-            if should_cooldown_model(error):
-                mark_model_unavailable(model.id, status_code or 404)
-                logger.warning(
-                    "Model %s entered a %ss cooldown after provider HTTP 404",
-                    model.id,
-                    MODEL_NOT_FOUND_COOLDOWN_SECONDS,
-                )
 
             if index + 1 < len(available_candidates):
                 fallback_model = available_candidates[index + 1]
@@ -156,23 +197,6 @@ def execute_with_fallback(
                 )
                 continue
 
-            if not fallback_models and len(required_modalities) > 1:
-                error_message = (
-                    "This model is unavailable, and no enabled fallback "
-                    "supports all requested input types: "
-                    + ", ".join(required_modalities)
-                    + "."
-                )
-            elif status_code == 404:
-                error_message = (
-                    "NVIDIA returned HTTP 404 for the selected model endpoint, "
-                    "and no compatible fallback is available."
-                )
-            else:
-                error_message = (
-                    "All compatible model attempts failed. Please try again later."
-                )
-
             logger.error(
                 "All compatible model attempts failed. Primary model: %s",
                 primary_model.id,
@@ -181,7 +205,10 @@ def execute_with_fallback(
                 "type": "error",
                 "model_id": model.id,
                 "status_code": status_code,
-                "message": error_message,
+                "message": (
+                    f"{model.name} is not available right now, and no compatible "
+                    "fallback model could complete this request. Please try again shortly."
+                ),
                 "error": "Unable to generate a response.",
             }
             return

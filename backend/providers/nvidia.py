@@ -16,14 +16,32 @@ api_key = os.getenv("NVIDIA_API_KEY")
 if not api_key:
     raise RuntimeError("NVIDIA_API_KEY is not configured.")
 
+# Read timeouts are inactivity limits between streamed chunks. Keep the
+# unreliable/small Bolt endpoint especially short, while allowing the larger
+# reasoning and multimodal endpoints slightly more time to produce a token.
+DEFAULT_MODEL_REQUEST_TIMEOUT_SECONDS = 20
+MODEL_REQUEST_TIMEOUT_SECONDS = {
+    "nvidia/nemotron-3.5-bolt-e4b": 12,
+    "nvidia/nemotron-3.5-lightning-30b-a3b": 20,
+    "nvidia/nemotron-3-ultra-550b-a55b": 25,
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": 20,
+    "nvidia/nemotron-3.5-super-vl-120b-a12b": 20,
+}
+
 client = OpenAI(
     base_url=os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"),
     api_key=api_key,
-    # Keep stalled provider calls bounded. The model executor tries an
-    # eligible fallback when a request fails before any content is streamed.
-    timeout=90.0,
+    timeout=DEFAULT_MODEL_REQUEST_TIMEOUT_SECONDS,
     max_retries=0,
 )
+
+
+def get_model_request_timeout(model_id: str) -> int:
+    """Return the streaming read timeout for a provider model ID."""
+    return MODEL_REQUEST_TIMEOUT_SECONDS.get(
+        model_id,
+        DEFAULT_MODEL_REQUEST_TIMEOUT_SECONDS,
+    )
 
 
 def generate_response(
@@ -39,6 +57,8 @@ def generate_response(
     completion_tokens = None
     prompt_tokens = None
     stream = None
+    timeout_seconds = get_model_request_timeout(model_id)
+    request_client = client.with_options(timeout=timeout_seconds)
 
     request_options = {
         "model": model_id,
@@ -52,9 +72,13 @@ def generate_response(
         },
     }
 
-    logger.info("Starting NVIDIA generation for model %s", model_id)
+    logger.info(
+        "Starting NVIDIA generation for model %s (read_timeout=%ss)",
+        model_id,
+        timeout_seconds,
+    )
     try:
-        stream = client.chat.completions.create(**request_options)
+        stream = request_client.chat.completions.create(**request_options)
         logger.info("NVIDIA stream connection established for model %s", model_id)
 
         for chunk in stream:
