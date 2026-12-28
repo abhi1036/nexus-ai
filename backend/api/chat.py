@@ -25,6 +25,20 @@ from backend.web.search import (
     search_web,
     should_search_web,
 )
+from backend.sessions.context_manager import (
+    ContextWindowExceeded,
+    build_context_plan,
+    build_final_context,
+)
+from backend.sessions.context_summary import summarize_history
+from backend.usage.service import (
+    estimate_messages_tokens,
+    estimate_text_tokens,
+    record_usage,
+    release_usage_reservation,
+    reserve_user_usage,
+)
+from backend.models.registry import get_model
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Chat"])
@@ -146,6 +160,15 @@ def chat(
         message for message in request.messages
         if message.get("role") in ("system", "developer")
     ]
+    current_user_message = {
+        "role": "user",
+        "content": user_message["content"],
+    }
+
+    conversation = None
+    history_messages = []
+    existing_summary = None
+    summarized_message_count = 0
 
     if request.session_id is not None:
         conversation = db.scalar(
@@ -159,36 +182,138 @@ def chat(
         if conversation is None:
             raise HTTPException(status_code=404, detail="Conversation not found.")
 
-        previous_messages = [
+        history_messages = [
             {"role": message.role, "content": restore_content(message.content)}
             for message in conversation.messages
             if message.role in ("user", "assistant")
         ]
-        messages_for_model = system_messages + previous_messages + [
-            {"role": "user", "content": user_message["content"]}
-        ]
-    else:
-        messages_for_model = request.messages
+        existing_summary = conversation.context_summary
+        summarized_message_count = conversation.summary_message_count or 0
 
     web_search_result = None
+    additional_system_messages = []
     search_query = extract_search_text(user_message["content"])
     if should_search_web(search_query):
         web_search_result = search_web(search_query)
-        messages_for_model.insert(
-            len(system_messages),
-            {
-                "role": "system",
-                "content": build_search_context(web_search_result),
-            },
-        )
+        additional_system_messages.append({
+            "role": "system",
+            "content": build_search_context(web_search_result),
+        })
 
+    routing_messages = system_messages + additional_system_messages + [current_user_message]
     try:
-        routing = route_request(messages=messages_for_model, model_override=request.model)
+        routing = route_request(messages=routing_messages, model_override=request.model)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
-    if request.session_id is not None:
-        try:
+    try:
+        context_plan = build_context_plan(
+            model=routing["model"],
+            system_messages=system_messages,
+            additional_system_messages=additional_system_messages,
+            history_messages=history_messages,
+            current_user_message=current_user_message,
+            existing_summary=existing_summary,
+            summarized_message_count=summarized_message_count,
+            requested_output_tokens=request.max_tokens,
+        )
+    except ContextWindowExceeded as error:
+        raise HTTPException(status_code=413, detail=str(error)) from error
+
+    reservation_tokens = int(
+        (
+            context_plan.estimated_input_tokens
+            + context_plan.max_output_tokens
+            + context_plan.reserved_summary_tokens
+        ) * 1.15
+    )
+    reservation, quota_retry_after = reserve_user_usage(
+        db,
+        owner_id,
+        reservation_tokens,
+    )
+    if reservation is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=429,
+            detail="Your rolling 24-hour token budget has been reached. Please try again later.",
+            headers={"Retry-After": str(quota_retry_after)},
+        )
+    reservation_id = reservation.id
+    db.commit()
+
+    rolling_summary = existing_summary
+    rolling_summary_count = summarized_message_count
+    summary_model = get_model("lightning")
+
+    try:
+        for batch in context_plan.summary_batches:
+            try:
+                rolling_summary, summary_input_tokens, summary_output_tokens = summarize_history(
+                    rolling_summary,
+                    batch,
+                )
+                rolling_summary_count += len(batch)
+                record_usage(
+                    db,
+                    user_id=owner_id,
+                    conversation_id=request.session_id,
+                    model_id=summary_model.id,
+                    model_name=summary_model.name,
+                    prompt_tokens=summary_input_tokens,
+                    completion_tokens=summary_output_tokens,
+                    usage_type="summary",
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.exception(
+                    "Conversation summarization failed. User=%s, session=%s",
+                    owner_id,
+                    request.session_id,
+                )
+                break
+
+        recent_messages = list(context_plan.recent_messages)
+        messages_for_model = build_final_context(
+            system_messages=system_messages,
+            additional_system_messages=additional_system_messages,
+            summary=rolling_summary,
+            recent_messages=recent_messages,
+            current_user_message=current_user_message,
+        )
+        actual_input_estimate = estimate_messages_tokens(messages_for_model)
+        safe_input_limit = (
+            context_plan.context_window_tokens
+            - context_plan.max_output_tokens
+            - max(1024, int(context_plan.context_window_tokens * 0.05))
+        )
+
+        while actual_input_estimate > safe_input_limit and recent_messages:
+            recent_messages.pop(0)
+            messages_for_model = build_final_context(
+                system_messages=system_messages,
+                additional_system_messages=additional_system_messages,
+                summary=rolling_summary,
+                recent_messages=recent_messages,
+                current_user_message=current_user_message,
+            )
+            actual_input_estimate = estimate_messages_tokens(messages_for_model)
+
+        if actual_input_estimate > safe_input_limit:
+            raise ContextWindowExceeded(
+                "The prepared conversation still exceeds the selected model's context budget."
+            )
+
+        if conversation is not None and (
+            rolling_summary != existing_summary
+            or rolling_summary_count != summarized_message_count
+        ):
+            conversation.context_summary = rolling_summary
+            conversation.summary_message_count = rolling_summary_count
+            conversation.summary_updated_at = datetime.now(timezone.utc)
+
+        if request.session_id is not None:
             db.add(
                 Message(
                     conversation_id=conversation.id,
@@ -197,18 +322,13 @@ def chat(
                 )
             )
             conversation.updated_at = datetime.now(timezone.utc)
-            db.commit()
-        except Exception as exc:
-            db.rollback()
-            logger.exception(
-                "Failed to save user message. User=%s, session=%s",
-                owner_id,
-                request.session_id,
-            )
-            raise HTTPException(
-                status_code=503,
-                detail="Unable to save your message. Please try again.",
-            ) from exc
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        release_usage_reservation(db, reservation_id)
+        db.commit()
+        raise
 
     session_id = request.session_id
 
@@ -230,6 +350,16 @@ def chat(
         events = None
 
         try:
+            yield "data: " + json.dumps({
+                "type": "context",
+                "estimated_input_tokens": actual_input_estimate,
+                "context_window_tokens": context_plan.context_window_tokens,
+                "max_output_tokens": context_plan.max_output_tokens,
+                "summary_used": bool(rolling_summary),
+                "history_messages_included": len(recent_messages),
+                "history_messages_omitted": context_plan.history_messages_omitted,
+            }) + "\n\n"
+
             if web_search_result is not None:
                 source_metadata = [
                     {
@@ -251,7 +381,7 @@ def chat(
                 primary_model=routing["model"],
                 messages=messages_for_model,
                 temperature=request.temperature,
-                max_tokens=request.max_tokens,
+                max_tokens=context_plan.max_output_tokens,
                 enable_thinking=request.enable_thinking,
             )
             for event in events:
@@ -269,10 +399,22 @@ def chat(
                 )
                 yield f"data: {json.dumps(event)}\n\n"
 
-            if session_id is not None and not generation_failed and assistant_content:
-                stream_db = None
-                try:
-                    stream_db = session_factory()
+            stream_db = None
+            try:
+                stream_db = session_factory()
+                metrics = final_metrics or {}
+                used_model_id = metrics.get("model_id") or routing["model"].id
+                used_model_name = metrics.get("model_name") or routing["model"].name
+                prompt_tokens = int(
+                    metrics.get("prompt_tokens")
+                    or actual_input_estimate
+                )
+                completion_tokens = int(
+                    metrics.get("completion_tokens")
+                    or estimate_text_tokens("".join(assistant_content))
+                )
+
+                if session_id is not None and not generation_failed and assistant_content:
                     conversation_record = stream_db.scalar(
                         select(Conversation).where(
                             Conversation.id == session_id,
@@ -280,42 +422,55 @@ def chat(
                         )
                     )
                     if conversation_record is not None:
-                        metrics = final_metrics or {}
                         assistant_message = Message(
                             conversation_id=conversation_record.id,
                             role="assistant",
                             content="".join(assistant_content),
-                            model_id=metrics.get("model_id"),
-                            model_name=metrics.get("model_name"),
-                            prompt_tokens=metrics.get("prompt_tokens"),
-                            completion_tokens=metrics.get("completion_tokens"),
+                            model_id=used_model_id,
+                            model_name=used_model_name,
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
                             first_token_latency=metrics.get("first_token_latency"),
                             total_time=metrics.get("total_time"),
                         )
                         stream_db.add(assistant_message)
                         conversation_record.updated_at = datetime.now(timezone.utc)
-                        stream_db.commit()
-                        logger.info(
-                            "Assistant response saved. User=%s, session=%s",
-                            owner_id,
-                            session_id,
-                        )
-                except Exception:
-                    if stream_db is not None:
-                        stream_db.rollback()
-                    logger.exception(
-                        "Failed to persist assistant response. User=%s, session=%s",
+
+                record_usage(
+                    stream_db,
+                    user_id=owner_id,
+                    conversation_id=session_id,
+                    model_id=used_model_id,
+                    model_name=used_model_name,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    usage_type="chat",
+                )
+                release_usage_reservation(stream_db, reservation_id)
+                stream_db.commit()
+
+                if session_id is not None and not generation_failed and assistant_content:
+                    logger.info(
+                        "Assistant response saved. User=%s, session=%s",
                         owner_id,
                         session_id,
                     )
-                    yield "data: " + json.dumps({
-                        "type": "error",
-                        "message": "Response generated, but could not be saved to conversation history.",
-                        "error": "Message persistence failed.",
-                    }) + "\n\n"
-                finally:
-                    if stream_db is not None:
-                        stream_db.close()
+            except Exception:
+                if stream_db is not None:
+                    stream_db.rollback()
+                logger.exception(
+                    "Failed to persist response or usage. User=%s, session=%s",
+                    owner_id,
+                    session_id,
+                )
+                yield "data: " + json.dumps({
+                    "type": "error",
+                    "message": "Response generated, but usage or conversation data could not be saved.",
+                    "error": "Persistence failed.",
+                }) + "\n\n"
+            finally:
+                if stream_db is not None:
+                    stream_db.close()
 
         except GeneratorExit:
             logger.info("Chat client disconnected. User=%s, session=%s", owner_id, session_id)
