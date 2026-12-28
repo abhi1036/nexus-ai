@@ -488,8 +488,8 @@ def chat(
                 )
                 yield "data: " + json.dumps({
                     "type": "error",
-                    "message": "Response generated, but usage or conversation data could not be saved.",
-                    "error": "Persistence failed.",
+                    "message": "Response generated, but could not be saved to conversation history or usage totals.",
+                    "error": "Message persistence failed.",
                 }) + "\n\n"
             finally:
                 if stream_db is not None:
