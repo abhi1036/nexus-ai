@@ -1,23 +1,44 @@
-﻿# Nexus AI — Backend
+# Nexus AI — Backend
 
-The backend powering Nexus AI, a multi-model intelligent AI platform.
+The production FastAPI service behind **Nexus AI**, a multi-model AI workspace that brings intelligent model routing, streamed conversations, and account-based chat history into one application.
 
-Built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and NVIDIA's API.
+**Live application:** https://www.nexus-ai-nv.run.place/  
+**Frontend repository:** https://github.com/abhi1036/nexus-ai-frontend  
+**Backend repository:** https://github.com/abhi1036/nexus-ai
+
+## Production deployment
+
+Nexus AI is deployed as a full-stack application:
+
+| Component | Platform / technology |
+|---|---|
+| Frontend | React + Vite on Cloudflare Pages |
+| Backend API | FastAPI on Oracle Cloud |
+| Database | PostgreSQL |
+| Model inference | NVIDIA API |
+| Transactional email | Brevo HTTPS API |
+| Public application URL | [www.nexus-ai-nv.run.place](https://www.nexus-ai-nv.run.place/) |
+
+The backend serves authentication, model discovery, chat generation, conversation management, and health endpoints. The frontend communicates with it over HTTPS and receives generated responses through authenticated Server-Sent Events (SSE).
+
+Production configuration is supplied through environment variables. Credentials and internal service addresses are intentionally not committed to this repository.
 
 ## Features
 
-- **Multi-model routing:** Classifies requests and selects suitable models.
-- **Fallback execution:** Handles provider failures through configured fallback chains.
-- **Streaming responses:** Streams generated responses using Server-Sent Events (SSE).
-- **Authentication:** JWT-based authentication and password hashing.
-- **Email verification:** Account verification using Gmail SMTP.
-- **Session management:** Persistent conversations with user ownership controls.
-- **Security:** Token revocation, login rate limiting, IP rate limiting, and request-origin validation.
-- **Database provisioning:** Creates the application database and applies migrations automatically.
-- **Health monitoring:** Liveness and database readiness endpoints.
-- **Background cleanup:** Handles scheduled cleanup tasks during application runtime.
+- **Intelligent model routing:** Classifies incoming tasks and selects a suitable enabled model.
+- **Multi-model execution:** Uses a model registry and provider adapters to keep inference integrations modular.
+- **Fallback execution:** Uses eligible fallback models for retryable failures before response output begins.
+- **Streaming responses:** Streams generated content and completion metrics through Server-Sent Events.
+- **Authentication:** JWT access tokens, password hashing, token revocation, and user identity validation.
+- **Email verification:** Sends account verification links through Brevo's transactional email API in production, with an SMTP fallback for local development.
+- **Session management:** Persistent conversations with user ownership and access controls.
+- **Rate limiting:** Per-user chat limits and authentication protections.
+- **Security controls:** Request-origin validation, CORS allow-listing, trusted-proxy configuration, and restricted database roles.
+- **Database migrations:** Alembic-managed schema migrations.
+- **Health monitoring:** Liveness and readiness endpoints.
+- **Background cleanup:** Scheduled cleanup work coordinated through database locking.
 
-## Technology Stack
+## Technology stack
 
 | Component | Technology |
 |---|---|
@@ -30,191 +51,204 @@ Built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and NVIDIA's API.
 | API client | OpenAI-compatible Python SDK |
 | Authentication | PyJWT |
 | Password hashing | Argon2 |
-| Email | Gmail SMTP |
+| Production email | Brevo HTTPS API |
+| Local email fallback | SMTP |
 | Testing | Pytest, HTTPX |
 
 ## Architecture
 
 ```text
-                Frontend
-                   |
-                   v
-             FastAPI Backend
-                   |
-          +--------+--------+
-          |        |        |
-          v        v        v
-        Auth     Chat    Sessions
-                   |
-                   v
-             Request Router
-                   |
-             Task Classifier
-                   |
-             Model Selector
-                   |
-             Model Executor
-                   |
-          +--------+--------+
-          |        |        |
-          v        v        v
-        Model A  Model B  Model C
-                   |
-             Fallback Handler
-                   |
-                   v
-             Streaming Response
-                   |
-                   v
-                Frontend
+                         Browser
+                            |
+                     React + Vite UI
+                            |
+                       HTTPS / REST
+                    Authenticated SSE
+                            |
+                      FastAPI Backend
+                            |
+        +-------------------+-------------------+
+        |                   |                   |
+   Authentication       Chat API          Sessions API
+                            |
+                     Task Classifier
+                            |
+                      Model Selector
+                            |
+                      Model Executor
+                            |
+                Provider / Fallback Layer
+                            |
+                       NVIDIA API
+                            |
+                     Streamed Response
 
+                  PostgreSQL Database
+                 /         |          \
+              Users   Conversations   Messages
 
-             PostgreSQL Database
-                   |
-        +----------+-----------+
-        |          |           |
-        v          v           v
-      Users   Conversations  Messages
+             Brevo HTTPS API for verification email
+```
 
-Project Structure
+## Project structure
+
+```text
 nexus-ai/
-|
-|-- alembic/
-|   |-- versions/
-|   |-- env.py
-|   `-- script.py.mako
-|
-|-- backend/
-|   |-- api/
-|   |-- core/
-|   |-- database/
-|   |-- models/
-|   |-- providers/
-|   |-- router/
-|   |-- sessions/
-|   |-- users/
-|   |-- workers/
-|   |-- main.py
-|   `-- start.py
-|
-|-- scripts/
-|-- tests/
-|-- .env.example
-|-- .gitignore
-|-- alembic.ini
-|-- pytest.ini
-|-- requirements.txt
-|-- requirements-dev.txt
-`-- start.txt
+├── alembic/
+│   └── versions/
+├── backend/
+│   ├── api/
+│   ├── core/
+│   ├── database/
+│   ├── models/
+│   ├── providers/
+│   ├── router/
+│   ├── sessions/
+│   ├── users/
+│   ├── workers/
+│   ├── main.py
+│   └── start.py
+├── scripts/
+├── tests/
+├── .env.example
+├── alembic.ini
+├── Dockerfile
+├── compose.yaml
+├── requirements.txt
+└── requirements-dev.txt
+```
 
+## Local development
 
-Prerequisites
+### Prerequisites
+
 - Python 3.12
 - PostgreSQL
 - NVIDIA API key
-- Gmail account with an App Password (for email verification)
-Installation
-Clone the repository:
-git clone <BACKEND_REPOSITORY_URL>
+- Brevo API key and a verified sender for transactional email testing, or SMTP credentials for the local fallback
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/abhi1036/nexus-ai.git
 cd nexus-ai
+```
 
+### 2. Create and activate a virtual environment
 
-Create and activate a virtual environment:
+```powershell
 python -m venv .venv
-
-
-Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
+```
 
+### 3. Install dependencies
 
-Install dependencies:
+```bash
 python -m pip install -r requirements-dev.txt
+```
 
+### 4. Configure environment variables
 
-Environment Configuration
-Create your local environment file:
+Copy the example configuration:
+
+```powershell
 Copy-Item .env.example .env
+```
 
+Configure the values for your local environment. Important variables include:
 
-Configure the variables in .env.
-Required configuration
-Variable    Purpose
-NVIDIA_API_KEY    NVIDIA API authentication
-DATABASE_URL    Application PostgreSQL connection
-DB_ADMIN_URL    PostgreSQL administrative connection for provisioning
-JWT_SECRET_KEY    JWT signing secret, minimum 32 bytes
-SMTP_USERNAME    Gmail SMTP username
-SMTP_PASSWORD    Gmail App Password
-Important configuration
-- DATABASE_URL must use the postgresql+psycopg:// driver.
-- DB_ADMIN_URL should connect to a PostgreSQL maintenance database such as postgres.
-- The administrative database user needs permission to create databases and acquire advisory locks.
-- The application database user needs the permissions required by the migrations.
-- FRONTEND_URL controls the email verification link destination.
-- TRUSTED_PROXY_IPS accepts comma-separated IP addresses. CIDR ranges are not currently supported.
-- Never commit .env or expose API credentials.
-Refer to .env.example for the complete configuration list and defaults.
-Running the Backend
-Start the application:
+| Variable | Purpose |
+|---|---|
+| `NVIDIA_API_KEY` | Authenticates requests to NVIDIA's model API |
+| `DATABASE_URL` | Application PostgreSQL connection |
+| `DB_ADMIN_URL` | Restricted administrative connection used for provisioning where configured |
+| `DB_MIGRATION_URL` | Dedicated Alembic migration connection |
+| `JWT_SECRET_KEY` | Secret used to sign access tokens |
+| `BREVO_API_KEY` | Production transactional email API key |
+| `BREVO_SENDER_EMAIL` | Verified sender address in Brevo |
+| `FRONTEND_URL` | Base URL used in email verification links |
+| `CORS_ORIGINS` | Comma-separated, exact frontend origins |
+
+For the production application, the frontend origin is:
+
+```text
+https://www.nexus-ai-nv.run.place
+```
+
+Use local origins such as `http://localhost:5173` for local development. Never commit `.env` or expose real credentials.
+
+### 5. Start the backend
+
+```bash
 python -m backend.start
+```
 
+The launcher performs the configured database startup and migration steps before starting the API.
 
-The launcher provisions the database, applies migrations, and starts the API.
+Local API address:
 
-The default local address is:
+```text
 http://127.0.0.1:8000
-
+```
 
 Interactive API documentation:
+
+```text
 http://127.0.0.1:8000/docs
+```
 
+## Health endpoints
 
-Health Endpoints
-Endpoint    Description
-GET /    Application information
-GET /health    Basic health check
-GET /health/live    Liveness check
-GET /health/ready    Database and migration readiness
-Database Migrations
-Database migrations are applied automatically by the startup launcher.
+| Endpoint | Description |
+|---|---|
+| `GET /` | Application information |
+| `GET /health` | Basic health check |
+| `GET /health/live` | Liveness check |
+| `GET /health/ready` | Database and migration readiness |
 
-To apply migrations manually:
+## Database migrations
+
+Apply migrations manually when needed:
+
+```bash
 python -m alembic upgrade head
+```
 
+Migration scripts are maintained in `alembic/versions/`.
 
-Migration scripts are maintained in alembic/versions/.
-Testing
-Run the automated test suite:
+## Testing
+
+Run the automated backend test suite:
+
+```bash
 python -m pytest -q
+```
 
+The tests cover API behavior, authentication, database services, model routing, provider execution, fallback behavior, configuration validation, and rate limiting.
 
-The project uses:
-- Pytest for automated testing.
-- HTTPX for API integration testing.
-Frontend Integration
-The backend exposes API routes under /api.
+## Frontend integration
 
-The frontend communicates with the backend for authentication, model information, chat generation, and conversation management.
+The companion frontend is maintained in [nexus-ai-frontend](https://github.com/abhi1036/nexus-ai-frontend).
 
-Chat generation uses streaming responses.
+The frontend uses the backend for:
 
-The current local CORS configuration allows:
-http://localhost:5173
+- Account registration, login, and email verification.
+- Current-user and model discovery endpoints.
+- Conversation creation, search, retrieval, renaming, and deletion.
+- Authenticated chat generation with streamed SSE responses.
 
+The frontend's `VITE_API_BASE_URL` must point to the public HTTPS API endpoint. The backend's `FRONTEND_URL` controls verification-link destinations, and `CORS_ORIGINS` must include the exact production frontend origin.
 
-Before deploying the frontend and backend publicly, configure CORS to allow the actual frontend origin.
-Security Notes
-- Keep API keys and credentials in environment variables.
-- Use a strong randomly generated JWT secret.
-- Use Gmail App Passwords rather than normal account passwords.
-- Keep administrative database credentials restricted.
-- Configure trusted proxies only when operating behind a trusted reverse proxy.
-- Use HTTPS and appropriate production security settings when deploying.
-Project Status
-This project is under active development.
+## Security notes
 
-The automated backend test suite currently passes:
+- Keep NVIDIA, Brevo, JWT, and database credentials on the backend.
+- Use separate database roles for application access and migrations.
+- Use a strong, randomly generated JWT secret.
+- Restrict CORS to known frontend origins; do not use wildcard origins with authenticated requests.
+- Configure trusted proxy addresses only for infrastructure you control.
+- Use HTTPS for production API and streaming traffic.
+- Never commit `.env`, database dumps, or provider credentials.
 
-136 tests passed.
-License
+## License
+
 No license has been selected for this repository yet.
