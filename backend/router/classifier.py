@@ -21,16 +21,17 @@ CODE_PATTERNS = [
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(traceback|syntaxerror|referenceerror|typeerror|indentationerror|"
-        r"compilation error|stack trace|build failed|test failed)\b",
+        r"\b(debug|traceback|syntaxerror|referenceerror|typeerror|indentationerror|"
+        r"compilation error|stack trace|build failed|test failed|pytest failure)\b",
         re.IGNORECASE,
     ),
     re.compile(
         r"\b(write|create|implement|generate|debug|fix|refactor|review|"
         r"optimi[sz]e|test|complete|convert|migrate)\b"
         r".{0,100}\b(code|function|class|script|program|python|javascript|"
-        r"typescript|java|react component|component|sql|query|api endpoint|"
-        r"algorithm|backend|frontend|dockerfile|regex)\b",
+        r"typescript|java|react|component|sql|query|api endpoint|"
+        r"algorithm|backend|frontend|website|web app|mobile app|application|"
+        r"server|service|database schema|dockerfile|terraform|cloudformation|regex)\b",
         re.IGNORECASE | re.DOTALL,
     ),
     re.compile(
@@ -54,7 +55,9 @@ REASONING_PATTERNS = [
         r"reason through|derive|prove|proof|multi[- ]step|"
         r"complex reasoning|deep dive|in depth|system design|"
         r"architecture|scalable design|design a system|"
-        r"strategic plan|long[- ]term plan)\b",
+        r"strategic plan|long[- ]term plan|make a plan|create a roadmap|"
+        r"complex topic|complex problem|challenging problem|"
+        r"prioritize these options|decision framework)\b",
         re.IGNORECASE,
     ),
 ]
