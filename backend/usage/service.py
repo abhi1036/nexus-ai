@@ -123,7 +123,25 @@ def reserve_user_usage(
     ) or 0
 
     if int(consumed) + int(reserved) + reserved_tokens > limit:
-        return None, max(1, int((cutoff + timedelta(hours=24) - now).total_seconds()))
+        oldest_event = db.scalar(
+            select(func.min(UsageEvent.created_at)).where(
+                UsageEvent.user_id == user_id,
+                UsageEvent.created_at >= cutoff,
+            )
+        )
+        earliest_reservation_expiry = db.scalar(
+            select(func.min(UsageReservation.expires_at)).where(
+                UsageReservation.user_id == user_id,
+                UsageReservation.expires_at > now,
+            )
+        )
+        candidate_expiries = []
+        if oldest_event is not None:
+            candidate_expiries.append(oldest_event + timedelta(hours=24))
+        if earliest_reservation_expiry is not None:
+            candidate_expiries.append(earliest_reservation_expiry)
+        retry_at = min(candidate_expiries) if candidate_expiries else now + timedelta(minutes=1)
+        return None, max(1, int((retry_at - now).total_seconds()))
 
     reservation = UsageReservation(
         user_id=user_id,
@@ -142,6 +160,21 @@ def release_usage_reservation(db: Session, reservation_id: UUID | None) -> None:
     db.execute(
         delete(UsageReservation).where(UsageReservation.id == reservation_id)
     )
+
+
+def resize_usage_reservation(
+    db: Session,
+    reservation_id: UUID | None,
+    reserved_tokens: int,
+) -> None:
+    """Resize an active reservation after internal summary calls have completed."""
+
+    if reservation_id is None:
+        return
+    reservation = db.get(UsageReservation, reservation_id)
+    if reservation is not None:
+        reservation.reserved_tokens = max(0, int(reserved_tokens))
+        db.flush()
 
 
 def _get_model_rates() -> dict:
