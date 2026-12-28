@@ -70,7 +70,7 @@ def test_minimax_uses_nvidia_recommended_sampling_and_longer_timeout(monkeypatch
         "content": "MiniMax response",
     }
     assert events[-1]["type"] == "metrics"
-    assert events[-1]["model_id"] if "model_id" in events[-1] else True
+    assert events[-1]["completion_tokens"] == 3
 
 
 def test_minimax_enables_reasoning_with_supported_chat_template_setting(monkeypatch):
