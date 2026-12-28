@@ -15,6 +15,7 @@ from backend.api.models import router as models_router
 from backend.api.chat import router as chat_router
 from backend.api.sessions import router as sessions_router
 from backend.api.auth import router as auth_router
+from backend.api.usage import router as usage_router
 from backend.core.config_validation import (
     validate_runtime_configuration,
 )
@@ -117,6 +118,7 @@ app.include_router(models_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
 app.include_router(sessions_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
+app.include_router(usage_router, prefix="/api")
 
 
 @app.get("/")
