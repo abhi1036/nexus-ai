@@ -37,6 +37,7 @@ from backend.usage.service import (
     record_usage,
     release_usage_reservation,
     reserve_user_usage,
+    resize_usage_reservation,
 )
 from backend.models.registry import get_model
 
@@ -305,6 +306,15 @@ def chat(
                 "The prepared conversation still exceeds the selected model's context budget."
             )
 
+        # Summary calls have already been recorded. Keep only the remaining
+        # main-generation reservation so completed summary usage is not
+        # double-counted while concurrent requests are checked.
+        resize_usage_reservation(
+            db,
+            reservation_id,
+            int((actual_input_estimate + context_plan.max_output_tokens) * 1.15),
+        )
+
         if conversation is not None and (
             rolling_summary != existing_summary
             or rolling_summary_count != summarized_message_count
@@ -348,6 +358,7 @@ def chat(
         final_metrics = None
         generation_failed = False
         events = None
+        usage_recorded = False
 
         try:
             yield "data: " + json.dumps({
@@ -448,6 +459,7 @@ def chat(
                 )
                 release_usage_reservation(stream_db, reservation_id)
                 stream_db.commit()
+                usage_recorded = True
 
                 if session_id is not None and not generation_failed and assistant_content:
                     logger.info(
@@ -492,7 +504,43 @@ def chat(
                 try:
                     close()
                 except Exception:
-                    logger.exception("Failed to close chat event iterator. User=%s", owner_id)
+                    logger.exception("Failed to close chat event iterator for user %s", owner_id)
+
+            # A disconnect or an unexpected streaming exception must not leave
+            # an active quota reservation behind indefinitely.
+            if not usage_recorded:
+                fallback_db = None
+                try:
+                    fallback_db = session_factory()
+                    metrics = final_metrics or {}
+                    record_usage(
+                        fallback_db,
+                        user_id=owner_id,
+                        conversation_id=session_id,
+                        model_id=metrics.get("model_id") or routing["model"].id,
+                        model_name=metrics.get("model_name") or routing["model"].name,
+                        prompt_tokens=int(metrics.get("prompt_tokens") or actual_input_estimate),
+                        completion_tokens=int(
+                            metrics.get("completion_tokens")
+                            or estimate_text_tokens("".join(assistant_content))
+                        ),
+                        usage_type="chat",
+                    )
+                    release_usage_reservation(fallback_db, reservation_id)
+                    fallback_db.commit()
+                    usage_recorded = True
+                except Exception:
+                    if fallback_db is not None:
+                        fallback_db.rollback()
+                    logger.exception(
+                        "Failed to finalize usage reservation. User=%s, session=%s",
+                        owner_id,
+                        session_id,
+                    )
+                finally:
+                    if fallback_db is not None:
+                        fallback_db.close()
+
             logger.info("Chat stream finished. User=%s, session=%s", owner_id, session_id)
 
         yield "data: [DONE]\n\n"
