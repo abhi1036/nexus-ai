@@ -18,6 +18,7 @@ from backend.users.ip_rate_limit_models import IPRateLimitAttempt
 from backend.users.login_rate_limit_models import LoginRateLimitAttempt
 from backend.users.token_revocation_models import RevokedToken
 from backend.users.chat_rate_limit_models import ChatRateLimitAttempt
+from backend.usage.models import UsageEvent, UsageReservation
 
 
 config = context.config
