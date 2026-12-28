@@ -51,6 +51,21 @@ class Conversation(Base):
         nullable=False
     )
 
+    context_summary: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    summary_message_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+    summary_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc)
