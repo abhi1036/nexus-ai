@@ -236,7 +236,7 @@ def chat(
                     "query": web_search_result["query"],
                     "searched_at": web_search_result["searched_at"],
                     "sources": source_metadata,
-                }) + "\\n\\n"
+                }) + "\n\n"
 
             events = execute_with_fallback(
                 primary_model=routing["model"],
