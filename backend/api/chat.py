@@ -19,6 +19,12 @@ from backend.users.models import User
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.users.chat_rate_limit_service import check_chat_rate_limit
+from backend.web.search import (
+    build_search_context,
+    extract_search_text,
+    search_web,
+    should_search_web,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Chat"])
@@ -159,6 +165,18 @@ def chat(
     else:
         messages_for_model = request.messages
 
+    web_search_result = None
+    search_query = extract_search_text(user_message["content"])
+    if should_search_web(search_query):
+        web_search_result = search_web(search_query)
+        messages_for_model.insert(
+            len(system_messages),
+            {
+                "role": "system",
+                "content": build_search_context(web_search_result),
+            },
+        )
+
     try:
         routing = route_request(messages=messages_for_model, model_override=request.model)
     except ValueError as error:
@@ -203,6 +221,23 @@ def chat(
         events = None
 
         try:
+            if web_search_result is not None:
+                source_metadata = [
+                    {
+                        "title": source["title"],
+                        "url": source["url"],
+                        "published_date": source.get("published_date"),
+                    }
+                    for source in web_search_result.get("sources", [])
+                ]
+                yield "data: " + json.dumps({
+                    "type": "web_search",
+                    "status": web_search_result["status"],
+                    "query": web_search_result["query"],
+                    "searched_at": web_search_result["searched_at"],
+                    "sources": source_metadata,
+                }) + "\\n\\n"
+
             events = execute_with_fallback(
                 primary_model=routing["model"],
                 messages=messages_for_model,
