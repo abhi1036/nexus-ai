@@ -71,10 +71,11 @@ MODELS: dict[str, ModelConfig] = {
     "minimax": ModelConfig(
         id="minimax",
         name="MiniMax M3.1 Flash",
-        provider="minimaxai",
+        # Third-party MiniMax model served through NVIDIA NIM.
+        provider="nvidia",
         api_model_id="minimaxai/minimax-m3.1-flash",
-        capabilities=["coding", "agents", "reasoning"],
-        modalities=["text"],
+        capabilities=["chat", "coding", "agents", "reasoning", "vision"],
+        modalities=["text", "image", "video"],
         primary_use="coding",
     ),
 
