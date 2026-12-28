@@ -13,6 +13,11 @@ from backend.router.router import route_request
             "ultra",
         ),
         (
+            "can you give me a route funtion code",
+            "coding",
+            "ultra",
+        ),
+        (
             "Analyze this architecture and compare its trade-offs",
             "reasoning",
             "ultra",
