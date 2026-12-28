@@ -165,7 +165,7 @@ def classify_task(messages: list[dict]) -> str:
     # Ignore polite conversational lead-ins without losing the intent of the
     # actual request, e.g. "Thanks, what is a VPC?" or "Okay, debug this code".
     text = re.sub(
-        r"^(thanks|thank you|okay|ok|got it|sure)[,;:]\\s*",
+        r"^(thanks|thank you|okay|ok|got it|sure)[,;:]\s*",
         "",
         text,
         flags=re.IGNORECASE,
