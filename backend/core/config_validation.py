@@ -216,6 +216,13 @@ def validate_runtime_configuration(
         30,
     )
 
+    # Per-user rolling 24-hour token budget.
+    _get_positive_int(
+        env,
+        "USER_DAILY_TOKEN_LIMIT",
+        500000,
+    )
+
     # NVIDIA provider URL.
     nvidia_base_url = env.get(
         "NVIDIA_BASE_URL",
