@@ -1,15 +1,14 @@
 from backend.models.registry import get_model
 
 
-# Ordered, model-specific recovery paths. The order reflects a practical
-# capability/latency trade-off, not a claim that every fallback is equivalent.
+# Ordered, model-specific recovery paths. Each fallback is filtered by the
+# modalities required by the incoming user message before it can be attempted.
 FALLBACK_MAP = {
-    "bolt": ["lightning", "minimax", "ultra"],
-    "lightning": ["bolt", "minimax", "ultra"],
-    "ultra": ["minimax", "lightning", "bolt"],
-    "minimax": ["bolt", "lightning", "ultra", "super_vl", "nano_omni"],
-    "nano_omni": ["super_vl", "minimax", "lightning"],
-    "super_vl": ["nano_omni", "minimax", "lightning"],
+    "bolt": ["lightning", "ultra"],
+    "lightning": ["bolt", "ultra"],
+    "ultra": ["lightning", "bolt"],
+    "nano_omni": ["super_vl"],
+    "super_vl": ["nano_omni"],
 }
 
 
@@ -20,9 +19,8 @@ def get_fallback_models(
     """
     Return enabled fallbacks in model-specific order.
 
-    When modalities are supplied, only models supporting every requested
-    modality are eligible. An audio request must never silently fall back to
-    a text-only or image-only model.
+    Only models supporting every requested modality are eligible. An audio or
+    video request must never silently fall back to a text-only model.
     """
     required = set(required_modalities or {"text"})
     fallback_ids = FALLBACK_MAP.get(primary_model_id, [])

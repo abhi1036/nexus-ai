@@ -1,4 +1,3 @@
-
 import pytest
 
 from backend.router.router import route_request
@@ -11,7 +10,7 @@ from backend.router.router import route_request
         (
             "Write a Python function to reverse a string",
             "coding",
-            "minimax",
+            "ultra",
         ),
         (
             "Analyze this architecture and compare its trade-offs",
@@ -33,7 +32,14 @@ def test_automatic_routing(prompt, expected_task, expected_model):
 def test_manual_model_override():
     messages = [{"role": "user", "content": "Explain AWS VPC"}]
 
-    result = route_request(messages, model_override="minimax")
+    result = route_request(messages, model_override="ultra")
 
-    assert result["model_id"] == "minimax"
+    assert result["model_id"] == "ultra"
     assert result["automatic"] is False
+
+
+def test_removed_model_cannot_be_routed():
+    messages = [{"role": "user", "content": "Explain AWS VPC"}]
+
+    with pytest.raises(ValueError, match="not found"):
+        route_request(messages, model_override="minimax")

@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass, field
 
 
@@ -16,7 +15,6 @@ class ModelConfig:
 
 
 MODELS: dict[str, ModelConfig] = {
-
     "bolt": ModelConfig(
         id="bolt",
         name="Nemotron 3.5 Bolt E4B",
@@ -26,7 +24,6 @@ MODELS: dict[str, ModelConfig] = {
         modalities=["text"],
         primary_use="simple_chat",
     ),
-
     "lightning": ModelConfig(
         id="lightning",
         name="Nemotron 3.5 Lightning 30B",
@@ -36,7 +33,6 @@ MODELS: dict[str, ModelConfig] = {
         modalities=["text"],
         primary_use="general_chat",
     ),
-
     "ultra": ModelConfig(
         id="ultra",
         name="Nemotron 3 Ultra 550B",
@@ -46,7 +42,6 @@ MODELS: dict[str, ModelConfig] = {
         modalities=["text"],
         primary_use="complex_reasoning",
     ),
-
     "nano_omni": ModelConfig(
         id="nano_omni",
         name="Nemotron 3 Nano Omni 30B",
@@ -57,7 +52,6 @@ MODELS: dict[str, ModelConfig] = {
         primary_use="multimodal",
         verified=True,
     ),
-
     "super_vl": ModelConfig(
         id="super_vl",
         name="Nemotron 3.5 Super VL 120B",
@@ -67,18 +61,6 @@ MODELS: dict[str, ModelConfig] = {
         modalities=["text", "image"],
         primary_use="vision_reasoning",
     ),
-
-    "minimax": ModelConfig(
-        id="minimax",
-        name="MiniMax M3.1 Flash",
-        # Third-party MiniMax model served through NVIDIA NIM.
-        provider="nvidia",
-        api_model_id="minimaxai/minimax-m3.1-flash",
-        capabilities=["chat", "coding", "agents", "reasoning", "vision"],
-        modalities=["text", "image", "video"],
-        primary_use="coding",
-    ),
-
 }
 
 

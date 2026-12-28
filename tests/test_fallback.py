@@ -1,14 +1,13 @@
 from backend.router.fallback import FALLBACK_MAP, get_fallback_models
 
 
-def test_each_model_has_a_distinct_ordered_fallback_chain():
+def test_each_registered_model_has_an_ordered_fallback_chain():
     expected = {
-        "bolt": ["lightning", "minimax", "ultra"],
-        "lightning": ["bolt", "minimax", "ultra"],
-        "ultra": ["minimax", "lightning", "bolt"],
-        "minimax": ["bolt", "lightning", "ultra", "super_vl", "nano_omni"],
-        "nano_omni": ["super_vl", "minimax", "lightning"],
-        "super_vl": ["nano_omni", "minimax", "lightning"],
+        "bolt": ["lightning", "ultra"],
+        "lightning": ["bolt", "ultra"],
+        "ultra": ["lightning", "bolt"],
+        "nano_omni": ["super_vl"],
+        "super_vl": ["nano_omni"],
     }
 
     assert FALLBACK_MAP == expected
@@ -26,18 +25,15 @@ def test_fallbacks_preserve_image_capability():
             required_modalities=["text", "image"],
         )
     ]
-    assert actual == ["nano_omni", "minimax"]
+    assert actual == ["nano_omni"]
 
 
 def test_fallbacks_preserve_video_capability():
-    actual = [
-        model.id
-        for model in get_fallback_models(
-            "nano_omni",
-            required_modalities=["text", "video"],
-        )
-    ]
-    assert actual == ["minimax"]
+    actual = get_fallback_models(
+        "nano_omni",
+        required_modalities=["text", "video"],
+    )
+    assert actual == []
 
 
 def test_audio_request_has_no_incompatible_fallback():
@@ -48,10 +44,12 @@ def test_audio_request_has_no_incompatible_fallback():
     assert actual == []
 
 
-def test_no_glm_in_fallbacks():
-    model_ids = [
+def test_fallbacks_only_contain_registered_models():
+    registered = {"bolt", "lightning", "ultra", "nano_omni", "super_vl"}
+    fallback_ids = {
         model.id
         for primary in FALLBACK_MAP
         for model in get_fallback_models(primary)
-    ]
-    assert "glm" not in model_ids
+    }
+    assert fallback_ids.issubset(registered)
+    assert "minimax" not in registered

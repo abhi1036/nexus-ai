@@ -1,12 +1,11 @@
 from backend.models.registry import get_model
 
 
-# Auto has a distinct default for each task type so all registered models can
-# participate naturally; no model is selected merely because it appears first.
+# Auto assigns every task to an enabled model selected for its primary strength.
 TASK_MODEL_MAP = {
     "simple_chat": "bolt",
     "general": "lightning",
-    "coding": "minimax",
+    "coding": "ultra",
     "reasoning": "ultra",
     "vision": "super_vl",
     "multimodal": "nano_omni",
