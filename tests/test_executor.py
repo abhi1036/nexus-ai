@@ -8,7 +8,10 @@ from backend.router.executor import execute_with_fallback
 def simulated_generation(model_id, **kwargs):
     """Simulate Lightning failing and MiniMax succeeding."""
 
-    if model_id == get_model("lightning").api_model_id:
+    if model_id in {
+        get_model("bolt").api_model_id,
+        get_model("lightning").api_model_id,
+    }:
         raise RuntimeError("Simulated rate limit error")
 
     if model_id == get_model("minimax").api_model_id:
@@ -119,12 +122,12 @@ def test_no_fallback_after_streaming_starts():
 
 
 
-def test_minimax_timeout_announces_high_demand_and_falls_back_to_lightning():
+def test_minimax_timeout_announces_high_demand_and_falls_back_to_bolt():
     def simulated_generation(model_id, **kwargs):
         if model_id == get_model("minimax").api_model_id:
             raise TimeoutError("MiniMax upstream did not respond in time")
 
-        if model_id == get_model("lightning").api_model_id:
+        if model_id == get_model("bolt").api_model_id:
             yield {
                 "type": "content",
                 "content": "Lightning fallback response.",
@@ -153,7 +156,7 @@ def test_minimax_timeout_announces_high_demand_and_falls_back_to_lightning():
     metrics_events = [event for event in events if event["type"] == "metrics"]
 
     assert len(fallback_events) == 1
-    assert fallback_events[0]["fallback_model_id"] == "lightning"
+    assert fallback_events[0]["fallback_model_id"] == "bolt"
     assert "high demand" in fallback_events[0]["message"].lower()
     assert content_events[0]["content"] == "Lightning fallback response."
-    assert metrics_events[0]["model_id"] == "lightning"
+    assert metrics_events[0]["model_id"] == "bolt"
