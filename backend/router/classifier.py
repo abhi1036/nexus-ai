@@ -18,21 +18,21 @@ CODE_PATTERNS = [
     # standard keywords such as "write a Python function". Catch these before
     # the general-chat route, including common typo "funtion".
     re.compile(
-        r"\\b(?:can|could|would)\\s+you\\s+(?:please\\s+)?"
-        r"(?:give|write|create|generate|show|provide|make|build|implement)\\b"
-        r".{0,140}\\b(?:code|function|funtion|route|endpoint|handler|"
-        r"script|program|snippet|implementation|component|query|api)\\b",
+        r"\b(?:can|could|would)\s+you\s+(?:please\s+)?"
+        r"(?:give|write|create|generate|show|provide|make|build|implement)\b"
+        r".{0,140}\b(?:code|function|funtion|route|endpoint|handler|"
+        r"script|program|snippet|implementation|component|query|api)\b",
         re.IGNORECASE | re.DOTALL,
     ),
     re.compile(
-        r"\\b(?:give|show|provide)\\s+me\\b.{0,120}\\b"
+        r"\b(?:give|show|provide)\s+me\b.{0,120}\b"
         r"(?:code|function|funtion|route|endpoint|handler|script|"
-        r"program|snippet|implementation|component|query|api)\\b",
+        r"program|snippet|implementation|component|query|api)\b",
         re.IGNORECASE | re.DOTALL,
     ),
     re.compile(
-        r"\\b(?:route|api route|endpoint|request handler)\\b.{0,60}\\b"
-        r"(?:function|funtion|code|snippet|implementation)\\b",
+        r"\b(?:route|api route|endpoint|request handler)\b.{0,60}\b"
+        r"(?:function|funtion|code|snippet|implementation)\b",
         re.IGNORECASE | re.DOTALL,
     ),
     re.compile(r"```[\w+-]*\s*[\s\S]*?```"),
