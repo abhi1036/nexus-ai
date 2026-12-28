@@ -2,6 +2,7 @@ import logging
 from typing import Iterator
 
 from backend.providers.nvidia import generate_response
+from backend.router.classifier import get_required_modalities
 from backend.router.fallback import get_fallback_models
 
 logger = logging.getLogger(__name__)
@@ -34,10 +35,17 @@ def execute_with_fallback(
     max_tokens: int = 2048,
     enable_thinking: bool = False,
 ) -> Iterator[dict]:
-    candidates = [primary_model, *get_fallback_models(primary_model.id)]
-    logger.info(
-        "Starting model execution. Primary=%s, candidates=%s",
+    required_modalities = get_required_modalities(messages)
+    fallback_models = get_fallback_models(
         primary_model.id,
+        required_modalities=required_modalities,
+    )
+    candidates = [primary_model, *fallback_models]
+
+    logger.info(
+        "Starting model execution. Primary=%s, modalities=%s, candidates=%s",
+        primary_model.id,
+        required_modalities,
         [model.id for model in candidates],
     )
 
@@ -67,23 +75,7 @@ def execute_with_fallback(
             raise
         except Exception as exc:
             logger.exception("Model execution failed: %s", model.id)
-            if (
-                model.id == "minimax"
-                and not content_started
-                and _is_timeout_error(exc)
-                and index + 1 < len(candidates)
-            ):
-                fallback_model = candidates[index + 1]
-                yield {
-                    "type": "fallback",
-                    "model_id": model.id,
-                    "fallback_model_id": fallback_model.id,
-                    "fallback_model_name": fallback_model.name,
-                    "message": (
-                        "MiniMax M3.1 Flash is experiencing high demand. "
-                        f"Switching to {fallback_model.name}."
-                    ),
-                }
+
             if content_started:
                 yield {
                     "type": "error",
@@ -92,16 +84,49 @@ def execute_with_fallback(
                     "error": "The model provider encountered an error.",
                 }
                 return
-            if index == len(candidates) - 1:
+
+            if index + 1 < len(candidates):
+                fallback_model = candidates[index + 1]
+                if model.id == "minimax" and _is_timeout_error(exc):
+                    message = (
+                        "MiniMax M3.1 Flash is experiencing high demand. "
+                        f"Switching to {fallback_model.name}."
+                    )
+                else:
+                    message = (
+                        f"{model.name} is temporarily unavailable. "
+                        f"Switching to {fallback_model.name}."
+                    )
+
+                yield {
+                    "type": "fallback",
+                    "model_id": model.id,
+                    "fallback_model_id": fallback_model.id,
+                    "fallback_model_name": fallback_model.name,
+                    "message": message,
+                }
+            else:
+                if not fallback_models and len(required_modalities) > 1:
+                    error_message = (
+                        "This model is unavailable, and no enabled fallback "
+                        "supports all requested input types: "
+                        + ", ".join(required_modalities)
+                        + "."
+                    )
+                else:
+                    error_message = (
+                        "All compatible model attempts failed. Please try again later."
+                    )
+
                 logger.error(
-                    "All model attempts failed. Primary model: %s",
+                    "All compatible model attempts failed. Primary model: %s",
                     primary_model.id,
                 )
                 yield {
                     "type": "error",
                     "model_id": model.id,
-                    "message": "All available model attempts failed.",
-                    "error": "Unable to generate a response. Please try again later.",
+                    "message": error_message,
+                    "error": "Unable to generate a response.",
                 }
         finally:
             close = getattr(provider_events, "close", None)
@@ -109,4 +134,7 @@ def execute_with_fallback(
                 try:
                     close()
                 except Exception:
-                    logger.exception("Failed to close provider iterator for model %s", model.id)
+                    logger.exception(
+                        "Failed to close provider iterator for model %s",
+                        model.id,
+                    )
