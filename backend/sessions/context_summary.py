@@ -11,13 +11,13 @@ logger = logging.getLogger(__name__)
 SUMMARY_OUTPUT_TOKENS = 1024
 
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)\\b(api[_ -]?key|password|passwd|secret|access[_ -]?token|refresh[_ -]?token)\\b"
-    r"(\\s*[:=]\\s*)([^\\s,;]+)"
+    r"(?i)\b(api[_ -]?key|password|passwd|secret|access[_ -]?token|refresh[_ -]?token)\b"
+    r"(\s*[:=]\s*)([^\s,;]+)"
 )
-_BEARER_TOKEN = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*")
-_PROVIDER_KEY = re.compile(r"\\b(?:nvapi-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16})\\b")
+_BEARER_TOKEN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
+_PROVIDER_KEY = re.compile(r"\b(?:nvapi-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16})\b")
 _PRIVATE_KEY_BLOCK = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"
 )
 
 
@@ -27,7 +27,7 @@ def redact_sensitive_text(value: str) -> str:
     value = _PRIVATE_KEY_BLOCK.sub("[REDACTED PRIVATE KEY]", value)
     value = _BEARER_TOKEN.sub("Bearer [REDACTED]", value)
     value = _PROVIDER_KEY.sub("[REDACTED API KEY]", value)
-    return _SECRET_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", value)
+    return _SECRET_ASSIGNMENT.sub(r"\1\2[REDACTED]", value)
 
 
 def _message_to_text(message: dict) -> str:
@@ -62,7 +62,7 @@ def summarize_history(existing_summary: str | None, messages: list[dict]) -> tup
     )
     prompt = (
         "Update the durable conversation memory using the existing memory and the new segment.\n\n"
-        f"EXISTING MEMORY:\n{existing_summary or '(none)'}\n\n"
+        f"EXISTING MEMORY:\n{redact_sensitive_text(existing_summary or '(none)')}\n\n"
         f"NEW CHRONOLOGICAL SEGMENT:\n{transcript}\n\n"
         "Preserve the user's goals, preferences, constraints, decisions, project facts, "
         "important names, unresolved questions, and commitments. Keep chronology and "
