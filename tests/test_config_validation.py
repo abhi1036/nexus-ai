@@ -164,6 +164,45 @@ def test_production_requires_smtp_credentials():
         validate_runtime_configuration(config)
 
 
+
+def test_production_accepts_brevo_without_smtp_credentials():
+    config = valid_config(
+        APP_ENV="production",
+        FRONTEND_URL="https://app.example.com",
+        CORS_ORIGINS="https://app.example.com",
+        BREVO_API_KEY="brevo-test-api-key",
+        BREVO_SENDER_EMAIL="noreply@example.com",
+        BREVO_SENDER_NAME="Nexus AI",
+    )
+
+    result = validate_runtime_configuration(config)
+    assert result.environment == "production"
+
+
+def test_production_requires_brevo_sender_email():
+    config = valid_config(
+        APP_ENV="production",
+        FRONTEND_URL="https://app.example.com",
+        CORS_ORIGINS="https://app.example.com",
+        BREVO_API_KEY="brevo-test-api-key",
+    )
+
+    with pytest.raises(ValueError, match="BREVO_SENDER_EMAIL"):
+        validate_runtime_configuration(config)
+
+
+def test_production_rejects_placeholder_brevo_api_key():
+    config = valid_config(
+        APP_ENV="production",
+        FRONTEND_URL="https://app.example.com",
+        CORS_ORIGINS="https://app.example.com",
+        BREVO_API_KEY="replace_with_brevo_key",
+        BREVO_SENDER_EMAIL="noreply@example.com",
+    )
+
+    with pytest.raises(ValueError, match="BREVO_API_KEY"):
+        validate_runtime_configuration(config)
+
 def test_invalid_database_url_is_rejected():
     config = valid_config(
         DATABASE_URL="not-a-valid-database-url",

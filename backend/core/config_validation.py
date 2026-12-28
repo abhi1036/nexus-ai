@@ -254,7 +254,9 @@ def validate_runtime_configuration(
             "Every CORS origin must use HTTPS in production."
         )
 
-    # SMTP configuration.
+    # Transactional email configuration.
+    # Brevo's HTTPS API is preferred for hosted deployments. SMTP remains
+    # available as a compatibility fallback for local/legacy environments.
     smtp_port = _get_positive_int(env, "SMTP_PORT", 587)
 
     if smtp_port != 587:
@@ -264,17 +266,31 @@ def validate_runtime_configuration(
         )
 
     if production:
-        smtp_username = _get_required(env, "SMTP_USERNAME")
-        smtp_password = _get_required(env, "SMTP_PASSWORD")
+        brevo_api_key = env.get("BREVO_API_KEY", "").strip()
 
-        sender_email = (
-            env.get("SMTP_FROM_EMAIL", "").strip()
-            or smtp_username
-        )
+        if brevo_api_key:
+            _reject_placeholder("BREVO_API_KEY", brevo_api_key)
 
-        _reject_placeholder("SMTP_USERNAME", smtp_username)
-        _reject_placeholder("SMTP_PASSWORD", smtp_password)
-        _reject_placeholder("SMTP_FROM_EMAIL", sender_email)
+            brevo_sender_email = _get_required(
+                env,
+                "BREVO_SENDER_EMAIL",
+            )
+            _reject_placeholder(
+                "BREVO_SENDER_EMAIL",
+                brevo_sender_email,
+            )
+        else:
+            smtp_username = _get_required(env, "SMTP_USERNAME")
+            smtp_password = _get_required(env, "SMTP_PASSWORD")
+
+            sender_email = (
+                env.get("SMTP_FROM_EMAIL", "").strip()
+                or smtp_username
+            )
+
+            _reject_placeholder("SMTP_USERNAME", smtp_username)
+            _reject_placeholder("SMTP_PASSWORD", smtp_password)
+            _reject_placeholder("SMTP_FROM_EMAIL", sender_email)
 
     # Application server configuration.
     host = env.get("APP_HOST", "127.0.0.1").strip()
