@@ -94,9 +94,14 @@ def chat(
     session_factory=Depends(get_session_factory),
     current_user: User = Depends(get_current_user),
 ):
+    # Capture the scalar identity before any commit. SQLAlchemy expires ORM
+    # attributes on commit, so reading current_user.id later can issue an
+    # implicit SELECT and hold a pooled connection during the SSE response.
+    owner_id = current_user.id
+
     logger.info(
         "Chat request received. User=%s, session=%s",
-        current_user.id,
+        owner_id,
         request.session_id,
     )
 
@@ -110,7 +115,7 @@ def chat(
     try:
         allowed, retry_after = check_chat_rate_limit(
             db,
-            current_user.id,
+            owner_id,
         )
 
         # Persist accepted attempts even if model generation later fails.
@@ -123,7 +128,7 @@ def chat(
         db.rollback()
         logger.exception(
             "Chat rate-limit check failed. User=%s",
-            current_user.id,
+            owner_id,
         )
         raise HTTPException(
             status_code=503,
@@ -148,7 +153,7 @@ def chat(
             .options(selectinload(Conversation.messages))
             .where(
                 Conversation.id == request.session_id,
-                Conversation.user_id == current_user.id,
+                Conversation.user_id == owner_id,
             )
         )
         if conversation is None:
@@ -197,7 +202,7 @@ def chat(
             db.rollback()
             logger.exception(
                 "Failed to save user message. User=%s, session=%s",
-                current_user.id,
+                owner_id,
                 request.session_id,
             )
             raise HTTPException(
@@ -205,8 +210,12 @@ def chat(
                 detail="Unable to save your message. Please try again.",
             ) from exc
 
-    owner_id = current_user.id
     session_id = request.session_id
+
+    # Generation runs after this endpoint returns. Release the request-scoped
+    # database session before streaming so long model calls do not reserve a
+    # connection from the small production pool. Persistence uses stream_db.
+    db.close()
 
     def event_stream():
         logger.info(
