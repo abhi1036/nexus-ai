@@ -19,8 +19,10 @@ if not api_key:
 client = OpenAI(
     base_url=os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"),
     api_key=api_key,
-    timeout=120.0,
-    max_retries=2,
+    # Keep stalled provider calls bounded. The model executor can try an
+    # eligible fallback when a request fails before any content is streamed.
+    timeout=90.0,
+    max_retries=0,
 )
 
 
