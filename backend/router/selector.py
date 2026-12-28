@@ -1,23 +1,25 @@
-
 from backend.models.registry import get_model
 
 
+# Auto has a distinct default for each task type so all registered models can
+# participate naturally; no model is selected merely because it appears first.
 TASK_MODEL_MAP = {
+    "simple_chat": "bolt",
     "general": "lightning",
-    "coding": "lightning",
+    "coding": "minimax",
     "reasoning": "ultra",
-    "vision": "nano_omni",
+    "vision": "super_vl",
+    "multimodal": "nano_omni",
 }
 
 
 def select_model(task: str, override: str | None = None):
     """
-    Select a model based on task category.
-    Manual override takes priority over automatic routing.
+    Select the best-fit model for a classified task.
+
+    A manual model override takes priority over automatic routing.
     """
-
     model_id = override or TASK_MODEL_MAP.get(task, "lightning")
-
     model = get_model(model_id)
 
     if model is None:
