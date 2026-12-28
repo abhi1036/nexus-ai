@@ -12,6 +12,8 @@ class ModelConfig:
     primary_use: str = "general"
     enabled: bool = True
     verified: bool = False
+    context_window_tokens: int = 65536
+    max_output_tokens: int = 8192
 
 
 MODELS: dict[str, ModelConfig] = {
@@ -23,6 +25,7 @@ MODELS: dict[str, ModelConfig] = {
         capabilities=["chat", "reasoning", "tool_calling"],
         modalities=["text"],
         primary_use="simple_chat",
+        context_window_tokens=65536,
     ),
     "lightning": ModelConfig(
         id="lightning",
@@ -32,6 +35,7 @@ MODELS: dict[str, ModelConfig] = {
         capabilities=["chat", "reasoning", "agents"],
         modalities=["text"],
         primary_use="general_chat",
+        context_window_tokens=1048576,
     ),
     "ultra": ModelConfig(
         id="ultra",
@@ -41,6 +45,7 @@ MODELS: dict[str, ModelConfig] = {
         capabilities=["reasoning", "coding", "planning", "agents"],
         modalities=["text"],
         primary_use="complex_reasoning",
+        context_window_tokens=1048576,
     ),
     "nano_omni": ModelConfig(
         id="nano_omni",
@@ -51,6 +56,7 @@ MODELS: dict[str, ModelConfig] = {
         modalities=["text", "image", "audio", "video"],
         primary_use="multimodal",
         verified=True,
+        context_window_tokens=262144,
     ),
     "super_vl": ModelConfig(
         id="super_vl",
@@ -60,6 +66,7 @@ MODELS: dict[str, ModelConfig] = {
         capabilities=["chat", "reasoning", "coding", "vision"],
         modalities=["text", "image"],
         primary_use="vision_reasoning",
+        context_window_tokens=262144,
     ),
 }
 
