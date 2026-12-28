@@ -971,3 +971,84 @@ def test_chat_rejects_null_user_content(
     )
 
     assert response.status_code == 422
+
+
+def test_chat_releases_request_database_session_before_streaming(
+    client,
+    db_session,
+    monkeypatch,
+):
+    import backend.api.chat as chat_api
+
+    _, headers = register_and_login(
+        client,
+        "chat-db-release@example.com",
+        db_session=db_session,
+        monkeypatch=monkeypatch,
+    )
+    conversation = create_session(
+        client,
+        headers,
+        "Database Connection Release",
+    )
+
+    request_session_closed = False
+    original_close = db_session.close
+
+    def tracked_close(*args, **kwargs):
+        nonlocal request_session_closed
+        request_session_closed = True
+        return original_close(*args, **kwargs)
+
+    monkeypatch.setattr(db_session, "close", tracked_close)
+
+    def fake_executor(**kwargs):
+        assert request_session_closed, (
+            "The request-scoped database session must be released before "
+            "the model stream starts."
+        )
+        yield {
+            "type": "content",
+            "content": "The request connection was released.",
+        }
+        yield {
+            "type": "metrics",
+            "model_id": "super_vl",
+            "model_name": "Nemotron 3.5 Super VL 120B",
+            "prompt_tokens": 8,
+            "completion_tokens": 6,
+            "first_token_latency": 0.2,
+            "total_time": 0.7,
+        }
+
+    monkeypatch.setattr(chat_api, "execute_with_fallback", fake_executor)
+
+    response = client.post(
+        "/api/chat",
+        headers=headers,
+        json={
+            "session_id": conversation["id"],
+            "model": "super_vl",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "Switch models without losing this conversation.",
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert "The request connection was released." in response.text
+    assert "data: [DONE]" in response.text
+
+    detail = client.get(
+        f"/api/sessions/{conversation['id']}",
+        headers=headers,
+    )
+    assert detail.status_code == 200
+    assert [message["role"] for message in detail.json()["messages"]] == [
+        "user",
+        "assistant",
+    ]
+    assert detail.json()["messages"][1]["model_id"] == "super_vl"
