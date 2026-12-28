@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from backend.models.registry import get_model
 from backend.router.executor import execute_with_fallback
+from backend.router.model_cooldown import clear_all_model_cooldowns
 
 
 def simulated_generation(model_id, **kwargs):
@@ -129,3 +130,55 @@ def test_primary_timeout_announces_fallback_and_uses_next_model():
     assert "temporarily unavailable" in fallback_events[0]["message"].lower()
     assert content_events[0]["content"] == "Lightning fallback response."
     assert metrics_events[0]["model_id"] == "lightning"
+
+
+
+class SimulatedNotFoundError(RuntimeError):
+    status_code = 404
+
+
+def test_provider_404_cools_down_model_and_uses_fallback_without_repeating_failure():
+    clear_all_model_cooldowns()
+    calls = []
+
+    def simulated_generation(model_id, **kwargs):
+        calls.append(model_id)
+        if model_id == get_model("ultra").api_model_id:
+            raise SimulatedNotFoundError("Model endpoint not found")
+        if model_id == get_model("lightning").api_model_id:
+            yield {"type": "content", "content": "Lightning fallback response."}
+            yield {
+                "type": "metrics",
+                "first_token_latency": 0.4,
+                "total_time": 1.1,
+                "prompt_tokens": 12,
+                "completion_tokens": 8,
+            }
+
+    messages = [{"role": "user", "content": "Create a code for a fallback function"}]
+
+    try:
+        with patch(
+            "backend.router.executor.generate_response",
+            side_effect=simulated_generation,
+        ):
+            first_events = list(
+                execute_with_fallback(primary_model=get_model("ultra"), messages=messages)
+            )
+            second_events = list(
+                execute_with_fallback(primary_model=get_model("ultra"), messages=messages)
+            )
+
+        assert calls == [
+            get_model("ultra").api_model_id,
+            get_model("lightning").api_model_id,
+            get_model("lightning").api_model_id,
+        ]
+        first_fallback = next(event for event in first_events if event["type"] == "fallback")
+        second_fallback = next(event for event in second_events if event["type"] == "fallback")
+        assert "HTTP 404" in first_fallback["message"]
+        assert "cooldown" in second_fallback["message"].lower()
+        assert any(event["type"] == "content" for event in first_events)
+        assert any(event["type"] == "content" for event in second_events)
+    finally:
+        clear_all_model_cooldowns()

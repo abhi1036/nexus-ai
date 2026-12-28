@@ -14,6 +14,14 @@ SIMPLE_QUESTION_PATTERN = re.compile(
 )
 
 CODE_PATTERNS = [
+    # Direct code-artifact requests, including compact/grammatically imperfect phrasing.
+    # Keep concept questions such as "What is a fallback function?" on the non-coding path.
+    re.compile(
+        r"\b(?:write|create|generate|build|implement|make|produce|draft)\b"
+        r".{0,100}\b(?:code|function|funtion|method|class|script|program|snippet|"
+        r"implementation|module|component|route|endpoint|handler|query|api)\b",
+        re.IGNORECASE | re.DOTALL,
+    ),
     # Natural-language requests for code may not mention a language or use
     # standard keywords such as "write a Python function". Catch these before
     # the general-chat route, including common typo "funtion".

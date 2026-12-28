@@ -12,6 +12,8 @@ from backend.router.router import route_request
             "coding",
             "ultra",
         ),
+        ("create a code for fallback funtion", "coding", "ultra"),
+        ("Write a Solidity fallback function that accepts Ether", "coding", "ultra"),
         (
             "can you give me a route funtion code",
             "coding",
