@@ -1,6 +1,7 @@
 """Rolling conversation summarization through the configured NVIDIA provider."""
 
 import logging
+import re
 
 from backend.models.registry import get_model
 from backend.providers.nvidia import generate_response
@@ -9,18 +10,37 @@ from backend.usage.service import estimate_messages_tokens, estimate_text_tokens
 logger = logging.getLogger(__name__)
 SUMMARY_OUTPUT_TOKENS = 1024
 
+_SECRET_ASSIGNMENT = re.compile(
+    r"(?i)\\b(api[_ -]?key|password|passwd|secret|access[_ -]?token|refresh[_ -]?token)\\b"
+    r"(\\s*[:=]\\s*)([^\\s,;]+)"
+)
+_BEARER_TOKEN = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*")
+_PROVIDER_KEY = re.compile(r"\\b(?:nvapi-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16})\\b")
+_PRIVATE_KEY_BLOCK = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"
+)
+
+
+def redact_sensitive_text(value: str) -> str:
+    """Remove common credential formats before sending history to the summarizer."""
+
+    value = _PRIVATE_KEY_BLOCK.sub("[REDACTED PRIVATE KEY]", value)
+    value = _BEARER_TOKEN.sub("Bearer [REDACTED]", value)
+    value = _PROVIDER_KEY.sub("[REDACTED API KEY]", value)
+    return _SECRET_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", value)
+
 
 def _message_to_text(message: dict) -> str:
     content = message.get("content", "")
     if isinstance(content, str):
-        return content
+        return redact_sensitive_text(content)
     if isinstance(content, list):
         parts = []
         for item in content:
             if not isinstance(item, dict):
                 continue
             if item.get("type") == "text" and isinstance(item.get("text"), str):
-                parts.append(item["text"])
+                parts.append(redact_sensitive_text(item["text"]))
             elif item.get("type") in {"image", "image_url"}:
                 parts.append("[Image attachment]")
             elif item.get("type") in {"audio", "video"}:
