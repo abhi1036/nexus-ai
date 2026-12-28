@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
-from backend.sessions.models import User
+from backend.users.models import User
 from backend.usage.models import UsageEvent, UsageReservation
 
 logger = logging.getLogger(__name__)
