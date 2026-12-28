@@ -179,4 +179,4 @@ def test_empty_search_results_are_not_presented_as_verified_news():
     })
 
     assert "no usable sources" in context
-    assert "do not claim that you verified" in context
+    assert "do not claim that you verified" in context.lower()
