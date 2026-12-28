@@ -20,7 +20,7 @@ def _fallback_event(model, fallback_model, status_code=None, cooldown=None):
     if cooldown is not None:
         unavailable_status, remaining_seconds = cooldown
         message = (
-            f"{model.name} was skipped because NVIDIA returned HTTP "
+            f"{model.name} was skipped during its HTTP 404 cooldown because NVIDIA returned HTTP "
             f"{unavailable_status} recently. Retrying it in about "
             f"{remaining_seconds} seconds. Switching to {fallback_model.name}."
         )
