@@ -11,7 +11,7 @@ from backend.router.router import route_request
         (
             "Write a Python function to reverse a string",
             "coding",
-            "lightning",
+            "minimax",
         ),
         (
             "Analyze this architecture and compare its trade-offs",
