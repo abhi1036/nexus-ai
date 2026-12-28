@@ -5,7 +5,7 @@ from typing import Any
 # These are intent cues, not model names. Classification uses the latest user
 # turn only, so an earlier coding prompt does not force later turns to coding.
 GREETING_PATTERN = re.compile(
-    r"^(hi|hello|hey|yo|thanks|thank you|thx|okay|ok|got it|good morning|good afternoon|good evening)[.!?\s]*$",
+    r"^(hi|hello|hey|yo)(\s+there)?[.!?\s]*$|^(thanks|thank you|thx|okay|ok|got it|good morning|good afternoon|good evening)[.!?\s]*$",
     re.IGNORECASE,
 )
 SIMPLE_QUESTION_PATTERN = re.compile(
