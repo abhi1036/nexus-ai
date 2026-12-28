@@ -41,7 +41,7 @@ class FakeClient:
         return self
 
 
-def test_minimax_uses_nvidia_recommended_sampling_and_longer_timeout(monkeypatch):
+def test_minimax_uses_nvidia_sampling_and_short_availability_timeout(monkeypatch):
     fake_client = FakeClient()
     monkeypatch.setattr(nvidia, "client", fake_client)
 
@@ -57,7 +57,7 @@ def test_minimax_uses_nvidia_recommended_sampling_and_longer_timeout(monkeypatch
 
     options = fake_client.chat.completions.request_options
 
-    assert fake_client.timeout_options == {"timeout": 240.0}
+    assert fake_client.timeout_options == {"timeout": 8.0}
     assert options["model"] == "minimaxai/minimax-m3.1-flash"
     assert options["temperature"] == 1.0
     assert options["top_p"] == 0.95
