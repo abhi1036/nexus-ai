@@ -14,6 +14,16 @@ SIMPLE_QUESTION_PATTERN = re.compile(
 )
 
 CODE_PATTERNS = [
+    # Common first-person phrasing and noun-led code requests.
+    re.compile(
+        r"\b(?:i\s+)?(?:need|want|would like|am looking for)\b"
+        r".{0,60}\b(?:code|code snippet|snippet|implementation)\b",
+        re.IGNORECASE | re.DOTALL,
+    ),
+    re.compile(
+        r"\b(?:code|code snippet|snippet|implementation)\s+(?:for|to)\b",
+        re.IGNORECASE,
+    ),
     # Direct code-artifact requests, including compact/grammatically imperfect phrasing.
     # Keep concept questions such as "What is a fallback function?" on the non-coding path.
     re.compile(
