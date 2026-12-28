@@ -334,6 +334,11 @@ def chat(
             conversation.updated_at = datetime.now(timezone.utc)
 
         db.commit()
+    except ContextWindowExceeded as error:
+        db.rollback()
+        release_usage_reservation(db, reservation_id)
+        db.commit()
+        raise HTTPException(status_code=413, detail=str(error)) from error
     except Exception:
         db.rollback()
         release_usage_reservation(db, reservation_id)
