@@ -17,6 +17,7 @@ from backend.users.login_rate_limit_models import LoginRateLimitAttempt
 from backend.users.rate_limit_models import EmailVerificationAttempt
 from backend.users.token_revocation_models import RevokedToken
 from backend.users.chat_rate_limit_models import ChatRateLimitAttempt
+from backend.usage.models import UsageReservation
 
 # Existing cleanup services.
 from backend.users.ip_rate_limit_service import (
@@ -142,6 +143,13 @@ def run_cleanup_cycle() -> None:
             now,
         )
 
+        # Expired usage reservations are released after abandoned requests.
+        deleted_usage_reservations = db.execute(
+            delete(UsageReservation)
+            .where(UsageReservation.expires_at <= now)
+            .returning(UsageReservation.id)
+        ).scalars().all()
+
         # Commit all cleanup operations together.
         db.commit()
 
@@ -152,13 +160,15 @@ def run_cleanup_cycle() -> None:
             "login_rate_limit_attempts=%s, "
             "email_verification_tokens=%s, "
             "email_verification_attempts=%s, "
-            "chat_rate_limit_attempts=%s",
+            "chat_rate_limit_attempts=%s, "
+            "usage_reservations=%s",
             deleted_revoked,
             deleted_ip,
             deleted_login,
             deleted_verification,
             deleted_resend,
             deleted_chat,
+            len(deleted_usage_reservations),
         )
 
     except Exception:
