@@ -39,6 +39,13 @@ Production configuration is supplied through environment variables. Credentials 
 - **Database migrations:** Alembic-managed schema migrations.
 - **Health monitoring:** Liveness and readiness endpoints.
 - **Background cleanup:** Scheduled cleanup work coordinated through database locking.
+- **Model-aware context management:** Estimates prompt size, applies per-model context/output limits, and reserves room for generation and safety margins.
+- **Sliding conversation window:** Sends recent turns instead of repeatedly sending the entire message history.
+- **Rolling conversation summaries:** Summarizes older history in bounded batches, stores the summary on the conversation, and keeps the original messages intact.
+- **Per-user usage accounting:** Records input/output tokens by user, conversation, model, and operation.
+- **Token quotas:** Enforces an atomic rolling 24-hour per-user token budget, including concurrent requests and internal summarization.
+- **Usage APIs:** Provides private account usage and an optional admin-only platform usage view.
+
 
 ## Technology stack
 
@@ -171,6 +178,10 @@ Configure the values for your local environment. Important variables include:
 | `TAVILY_API_KEY` | Optional live web search API key for current/news queries |
 | `BREVO_SENDER_EMAIL` | Verified sender address in Brevo |
 | `FRONTEND_URL` | Base URL used in email verification links |
+| `USER_DAILY_TOKEN_LIMIT` | Rolling 24-hour per-user token budget (default: 500,000) |
+| `ADMIN_EMAILS` | Optional comma-separated allow-list for platform-wide usage access |
+| `MODEL_PRICING_JSON` | Optional USD-per-million-token rates by internal model ID; estimates remain blank when unset |
+
 | `CORS_ORIGINS` | Comma-separated, exact frontend origins |
 
 For the production application, the frontend origin is:
@@ -235,6 +246,15 @@ The tests cover API behavior, authentication, database services, model routing, 
 The companion frontend is maintained in [nexus-ai-frontend](https://github.com/abhi1036/nexus-ai-frontend).
 
 For freshness-sensitive questions (for example, latest news, current developments, or today's updates), the backend can perform a Tavily search before model execution. The search service uses a short-lived cache, limits the number and size of returned snippets, validates source URLs, and keeps the provider key server-side. If Tavily is not configured or unavailable, the model is instructed not to pretend that it searched or verified current facts.
+
+### Context, usage, and quotas
+
+- Model context capacities are defined in the model registry and are applied independently per request.
+- Token estimates are used to assemble context; provider-reported prompt/completion token counts are stored when available.
+- Older turns are summarized only when the conversation no longer fits the selected model's budget. Summaries are stored separately; original messages are not deleted.
+- Each account has a configurable rolling 24-hour token allowance. The default is 500,000 tokens per user.
+- `GET /api/usage/me` returns the authenticated user's usage. `GET /api/usage/admin` returns platform totals and per-user usage only when the signed-in email is in `ADMIN_EMAILS`.
+- USD estimates are optional and require explicit rates in `MODEL_PRICING_JSON`; the application does not invent provider prices.
 
 The frontend uses the backend for:
 
