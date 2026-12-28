@@ -101,7 +101,7 @@ def test_chat_summarizes_old_history_and_records_all_model_usage(
     )
 
     conversation = db_session.scalar(
-        select(Conversation).where(Conversation.id == conversation_id)
+        select(Conversation).where(Conversation.id == UUID(conversation_id))
     )
     assert conversation.context_summary.startswith("Conversation memory updated")
     assert conversation.summary_message_count > 0
