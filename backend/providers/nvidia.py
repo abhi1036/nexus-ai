@@ -40,17 +40,36 @@ def generate_response(
     prompt_tokens = None
     stream = None
 
+    is_minimax = model_id == "minimaxai/minimax-m3.1-flash"
+    request_client = client.with_options(timeout=240.0) if is_minimax else client
+
+    request_options = {
+        "model": model_id,
+        "messages": messages,
+        "temperature": 1.0 if is_minimax else temperature,
+        "max_tokens": max_tokens,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+    }
+
+    if is_minimax:
+        # Match NVIDIA's published MiniMax M3.1 Flash sampling settings.
+        request_options["top_p"] = 0.95
+        if enable_thinking:
+            request_options["extra_body"] = {
+                "chat_template_kwargs": {"thinking_mode": "enabled"}
+            }
+        logger.info(
+            "Using MiniMax M3.1 Flash settings (temperature=1.0, top_p=0.95, timeout=240s)"
+        )
+    else:
+        request_options["extra_body"] = {
+            "chat_template_kwargs": {"enable_thinking": enable_thinking}
+        }
+
     logger.info("Starting NVIDIA generation for model %s", model_id)
     try:
-        stream = client.chat.completions.create(
-            model=model_id,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            stream=True,
-            stream_options={"include_usage": True},
-            extra_body={"chat_template_kwargs": {"enable_thinking": enable_thinking}},
-        )
+        stream = request_client.chat.completions.create(**request_options)
         logger.info("NVIDIA stream connection established for model %s", model_id)
 
         for chunk in stream:
