@@ -41,7 +41,11 @@ def generate_response(
     stream = None
 
     is_minimax = model_id == "minimaxai/minimax-m3.1-flash"
-    request_client = client.with_options(timeout=240.0) if is_minimax else client
+    # MiniMax has recently been overloaded. Allow 8 seconds for each upstream
+    # read to begin/respond; the executor will promptly try the configured
+    # fallback when no content has started. Other models retain the shared
+    # provider timeout.
+    request_client = client.with_options(timeout=8.0) if is_minimax else client
 
     request_options = {
         "model": model_id,
@@ -60,7 +64,7 @@ def generate_response(
                 "chat_template_kwargs": {"thinking_mode": "enabled"}
             }
         logger.info(
-            "Using MiniMax M3.1 Flash settings (temperature=1.0, top_p=0.95, timeout=240s)"
+            "Using MiniMax M3.1 Flash settings (temperature=1.0, top_p=0.95, read_timeout=8s)"
         )
     else:
         request_options["extra_body"] = {
