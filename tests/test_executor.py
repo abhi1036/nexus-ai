@@ -100,18 +100,18 @@ def test_primary_timeout_announces_fallback_and_uses_next_model():
     clear_all_model_cooldowns()
     try:
         def simulated_generation(model_id, **kwargs):
-        if model_id == get_model("ultra").api_model_id:
-            raise TimeoutError("Primary model did not respond in time")
+            if model_id == get_model("ultra").api_model_id:
+                raise TimeoutError("Primary model did not respond in time")
 
-        if model_id == get_model("lightning").api_model_id:
-            yield {"type": "content", "content": "Lightning fallback response."}
-            yield {
-                "type": "metrics",
-                "first_token_latency": 0.4,
-                "total_time": 1.1,
-                "prompt_tokens": 12,
-                "completion_tokens": 8,
-            }
+            if model_id == get_model("lightning").api_model_id:
+                yield {"type": "content", "content": "Lightning fallback response."}
+                yield {
+                    "type": "metrics",
+                    "first_token_latency": 0.4,
+                    "total_time": 1.1,
+                    "prompt_tokens": 12,
+                    "completion_tokens": 8,
+                }
 
         with patch(
             "backend.router.executor.generate_response",
