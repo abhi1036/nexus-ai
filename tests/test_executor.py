@@ -97,7 +97,9 @@ def test_no_fallback_after_streaming_starts():
 
 
 def test_primary_timeout_announces_fallback_and_uses_next_model():
-    def simulated_generation(model_id, **kwargs):
+    clear_all_model_cooldowns()
+    try:
+        def simulated_generation(model_id, **kwargs):
         if model_id == get_model("ultra").api_model_id:
             raise TimeoutError("Primary model did not respond in time")
 
@@ -111,27 +113,29 @@ def test_primary_timeout_announces_fallback_and_uses_next_model():
                 "completion_tokens": 8,
             }
 
-    with patch(
-        "backend.router.executor.generate_response",
-        side_effect=simulated_generation,
-    ):
-        events = list(
-            execute_with_fallback(
-                primary_model=get_model("ultra"),
-                messages=[{"role": "user", "content": "Explain a tricky concept"}],
+        with patch(
+            "backend.router.executor.generate_response",
+            side_effect=simulated_generation,
+        ):
+            events = list(
+                execute_with_fallback(
+                    primary_model=get_model("ultra"),
+                    messages=[{"role": "user", "content": "Explain a tricky concept"}],
+                )
             )
-        )
 
-    fallback_events = [event for event in events if event["type"] == "fallback"]
-    content_events = [event for event in events if event["type"] == "content"]
-    metrics_events = [event for event in events if event["type"] == "metrics"]
+        fallback_events = [event for event in events if event["type"] == "fallback"]
+        content_events = [event for event in events if event["type"] == "content"]
+        metrics_events = [event for event in events if event["type"] == "metrics"]
 
-    assert len(fallback_events) == 1
-    assert fallback_events[0]["fallback_model_id"] == "lightning"
-    assert "not available right now" in fallback_events[0]["message"].lower()
-    assert "timed out" in fallback_events[0]["message"].lower()
-    assert content_events[0]["content"] == "Lightning fallback response."
-    assert metrics_events[0]["model_id"] == "lightning"
+        assert len(fallback_events) == 1
+        assert fallback_events[0]["fallback_model_id"] == "lightning"
+        assert "not available right now" in fallback_events[0]["message"].lower()
+        assert "timed out" in fallback_events[0]["message"].lower()
+        assert content_events[0]["content"] == "Lightning fallback response."
+        assert metrics_events[0]["model_id"] == "lightning"
+    finally:
+        clear_all_model_cooldowns()
 
 
 class SimulatedNotFoundError(RuntimeError):
