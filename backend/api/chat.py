@@ -266,14 +266,20 @@ def chat(
                     usage_type="summary",
                 )
                 db.commit()
-            except Exception:
+            except Exception as error:
                 db.rollback()
                 logger.exception(
                     "Conversation summarization failed. User=%s, session=%s",
                     owner_id,
                     request.session_id,
                 )
-                break
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "Nexus AI could not safely summarize this long conversation. "
+                        "Please retry; the older conversation history has not been discarded."
+                    ),
+                ) from error
 
         recent_messages = list(context_plan.recent_messages)
         messages_for_model = build_final_context(
