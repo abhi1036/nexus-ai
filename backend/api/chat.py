@@ -457,6 +457,10 @@ def chat(
                         )
                         stream_db.add(assistant_message)
                         conversation_record.updated_at = datetime.now(timezone.utc)
+                        # Persist the conversation before adding usage rows so
+                        # message persistence failures remain isolated and
+                        # usage accounting can still be finalized separately.
+                        stream_db.commit()
 
                 record_usage(
                     stream_db,
