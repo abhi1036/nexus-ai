@@ -26,6 +26,8 @@ Production configuration is supplied through environment variables. Credentials 
 ## Features
 
 - **Intelligent model routing:** Classifies incoming tasks and selects a suitable enabled model.
+- **Live web intelligence:** Detects freshness-sensitive questions, searches current web/news results through Tavily, and injects source snippets and publication dates into the selected model's context.
+- **Source attribution:** Streams source titles, URLs, and publication dates to the frontend; the model is instructed to cite only retrieved URLs.
 - **Multi-model execution:** Uses a model registry and provider adapters to keep inference integrations modular.
 - **Fallback execution:** Uses eligible fallback models for retryable failures before response output begins.
 - **Streaming responses:** Streams generated content and completion metrics through Server-Sent Events.
@@ -48,6 +50,7 @@ Production configuration is supplied through environment variables. Credentials 
 | ORM | SQLAlchemy |
 | Migrations | Alembic |
 | Model provider | NVIDIA API |
+| Live web search | Tavily Search API (optional) |
 | API client | OpenAI-compatible Python SDK |
 | Authentication | PyJWT |
 | Password hashing | Argon2 |
@@ -165,6 +168,7 @@ Configure the values for your local environment. Important variables include:
 | `DB_MIGRATION_URL` | Dedicated Alembic migration connection |
 | `JWT_SECRET_KEY` | Secret used to sign access tokens |
 | `BREVO_API_KEY` | Production transactional email API key |
+| `TAVILY_API_KEY` | Optional live web search API key for current/news queries |
 | `BREVO_SENDER_EMAIL` | Verified sender address in Brevo |
 | `FRONTEND_URL` | Base URL used in email verification links |
 | `CORS_ORIGINS` | Comma-separated, exact frontend origins |
@@ -229,6 +233,8 @@ The tests cover API behavior, authentication, database services, model routing, 
 ## Frontend integration
 
 The companion frontend is maintained in [nexus-ai-frontend](https://github.com/abhi1036/nexus-ai-frontend).
+
+For freshness-sensitive questions (for example, latest news, current developments, or today's updates), the backend can perform a Tavily search before model execution. The search service uses a short-lived cache, limits the number and size of returned snippets, validates source URLs, and keeps the provider key server-side. If Tavily is not configured or unavailable, the model is instructed not to pretend that it searched or verified current facts.
 
 The frontend uses the backend for:
 
